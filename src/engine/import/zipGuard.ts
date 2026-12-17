@@ -1,3 +1,4 @@
+import { decodeUtf8Strict } from '../../core/model/encoding';
 import { AlveilImportError } from './types';
 
 export interface ZipGuardLimits {
@@ -133,7 +134,6 @@ export function inspectZipCentralDirectory(
     });
   }
 
-  const decoder = new TextDecoder('utf-8', { fatal: false });
   const entries: ZipDirectoryEntry[] = [];
   let cursor = cdOffset;
   const cdEnd = cdOffset + cdSize;
@@ -172,9 +172,9 @@ export function inspectZipCentralDirectory(
       });
     }
 
-    const entryName = decoder.decode(
-      bytes.subarray(cursor + 46, cursor + 46 + nameLen),
-    );
+    const entryName =
+      decodeUtf8Strict(bytes.subarray(cursor + 46, cursor + 46 + nameLen), false) ??
+      '';
 
     // Inspect ZIP64 extra field (tag 0x0001) if sizes use 0xFFFFFFFF sentinels
     if (

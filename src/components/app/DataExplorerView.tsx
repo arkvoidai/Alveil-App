@@ -14,10 +14,12 @@ import {
   Copy,
   FileSpreadsheet,
   FolderOpen,
+  GitBranch,
   Search,
   Sparkles,
   X,
 } from 'lucide-react';
+import type { RowTraceResult } from '../../core/model/Lineage';
 import type { Column, ColumnId, ColumnType } from '../../engine/types';
 import { classifyScalar } from '../../engine/import/warnings';
 import { useWorkbenchStore } from '../../store/workbenchStore';
@@ -28,6 +30,7 @@ import {
   Card,
   EmptyState,
   Input,
+  Modal,
   Select,
   toast,
 } from '../ui';
@@ -101,6 +104,7 @@ export function DataExplorerView() {
   const removeDataset = useWorkbenchStore((s) => s.removeDataset);
   const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
   const loadSampleData = useWorkbenchStore((s) => s.loadSampleData);
+  const traceDatasetRow = useWorkbenchStore((s) => s.traceDatasetRow);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [rowFilter, setRowFilter] = useState<RowFilterKind>('all');
@@ -113,6 +117,7 @@ export function DataExplorerView() {
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const [profilingKey, setProfilingKey] = useState<string | null>(null);
   const [showWarnings, setShowWarnings] = useState(false);
+  const [rowTraceResult, setRowTraceResult] = useState<RowTraceResult | null>(null);
 
   const scrollParentRef = useRef<HTMLDivElement | null>(null);
 
@@ -823,7 +828,7 @@ export function DataExplorerView() {
             </div>
 
             {inspectedCellInfo && (
-              <div className="flex min-w-0 items-center gap-2 text-[13px] text-[var(--ink)]">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-[var(--ink)]">
                 <span className="shrink-0 font-mono text-[12px] text-[var(--text-3)]">
                   Row {inspectedCellInfo.sourceRowIdx + 1} · {inspectedCellInfo.col.displayName}:
                 </span>
@@ -835,6 +840,22 @@ export function DataExplorerView() {
                     {inspectedCellInfo.formula}
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const traced = traceDatasetRow(
+                      activeDataset.meta.id,
+                      inspectedCellInfo.sourceRowIdx,
+                    );
+                    if (traced) {
+                      setRowTraceResult(traced);
+                    }
+                  }}
+                  className="inline-flex min-h-[30px] items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--line)] bg-[var(--white)] px-2.5 text-[12px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <GitBranch className="h-3 w-3" aria-hidden="true" />
+                  Trace source
+                </button>
               </div>
             )}
           </div>
@@ -868,6 +889,65 @@ export function DataExplorerView() {
           loading={profilingKey === profileKey}
         />
       )}
+
+      {/* Row Source Lineage Modal */}
+      <Modal
+        open={Boolean(rowTraceResult)}
+        onClose={() => setRowTraceResult(null)}
+        title="Row source lineage"
+        description={
+          rowTraceResult
+            ? `Tracing row #${rowTraceResult.rowIndex + 1} back to its original source file.`
+            : undefined
+        }
+      >
+        {rowTraceResult && (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-label-subtle">Source file origin</p>
+              {rowTraceResult.sources.map((src, idx) => (
+                <div
+                  key={`${src.rootVersionId}-${idx}`}
+                  className="rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--paper-2)] p-3.5 text-[13px]"
+                >
+                  <p className="font-medium text-[var(--ink)]">
+                    {src.filename}
+                    {src.sheetName ? ` · Sheet "${src.sheetName}"` : ''}
+                  </p>
+                  <p className="mt-1 font-mono text-[12px] text-[var(--text-2)] tabular-nums">
+                    Original spreadsheet row #{src.sourceRowNumber} (data index {src.originalRowIndex})
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {rowTraceResult.hops.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-label-subtle">Version chain</p>
+                <ol className="space-y-1.5 text-[13px]">
+                  {rowTraceResult.hops.map((hop, idx) => (
+                    <li
+                      key={`${hop.versionId}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--white)] px-3 py-2"
+                    >
+                      <span className="font-medium text-[var(--ink)]">{hop.label}</span>
+                      <span className="font-mono text-[11px] text-[var(--text-3)] tabular-nums">
+                        {hop.versionId} · row {hop.rowIndex + 1}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-1">
+              <Button variant="primary" size="md" onClick={() => setRowTraceResult(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

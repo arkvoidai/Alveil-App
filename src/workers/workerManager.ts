@@ -17,12 +17,20 @@ import type {
   SuggestedFix,
 } from '../engine/cleaning/types';
 import type {
+  ReconciliationConfig,
+  ReconciliationReportOptions,
+  ReconciliationRun,
+  ReviewAnnotation,
+} from '../engine/reconciliation/types';
+import type {
   CleaningWorkerRequest,
   CleaningWorkerResponse,
   ImportWorkerRequest,
   ImportWorkerResponse,
   ProfileWorkerRequest,
   ProfileWorkerResponse,
+  ReconcileWorkerRequest,
+  ReconcileWorkerResponse,
 } from './messages';
 
 export interface ProgressCallback {
@@ -45,13 +53,27 @@ interface PendingCleaningJob {
   reject: (err: unknown) => void;
 }
 
+export interface ReconcileProgressCallback {
+  (progress: { stage: string; percent: number; detail: string }): void;
+}
+
+interface PendingReconcileJob {
+  resolve: (value: never) => void;
+  reject: (err: unknown) => void;
+  onProgress?: ReconcileProgressCallback;
+}
+
 class WorkerManager {
   private importWorker: Worker | null = null;
   private profileWorker: Worker | null = null;
   private cleaningWorker: Worker | null = null;
+  private reconcileWorker: Worker | null = null;
+  private exportWorker: Worker | null = null;
   private importJobs = new Map<string, PendingImportJob>();
   private profileJobs = new Map<string, PendingProfileJob>();
   private cleaningJobs = new Map<string, PendingCleaningJob>();
+  private reconcileJobs = new Map<string, PendingReconcileJob>();
+  private exportJobs = new Map<string, PendingReconcileJob>();
   private activePreviewRequestId: string | null = null;
 
   private createImportWorker(): Worker {
@@ -446,6 +468,178 @@ class WorkerManager {
       };
       worker.postMessage(req);
     });
+  }
+
+  private createReconcileWorker(): Worker {
+    const worker = new Worker(new URL('./reconcileWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+
+    worker.onmessage = (event: MessageEvent<ReconcileWorkerResponse>) => {
+      const msg = event.data;
+      const pending = this.reconcileJobs.get(msg.requestId);
+      if (!pending) {
+        return;
+      }
+      if (msg.type === 'progress') {
+        pending.onProgress?.({
+          stage: msg.stage,
+          percent: msg.percent,
+          detail: msg.detail,
+        });
+        return;
+      }
+      this.reconcileJobs.delete(msg.requestId);
+      if (msg.type === 'error') {
+        pending.reject(new Error(msg.message));
+        return;
+      }
+      if (msg.type === 'reconcile-complete') {
+        pending.resolve(msg.run as never);
+      }
+    };
+
+    worker.onerror = (err) => {
+      const error = new Error(err.message || 'Comparison worker failed.');
+      for (const [, job] of this.reconcileJobs) {
+        job.reject(error);
+      }
+      this.reconcileJobs.clear();
+      this.terminateReconcileWorker();
+    };
+
+    this.reconcileWorker = worker;
+    return worker;
+  }
+
+  private terminateReconcileWorker(): void {
+    if (this.reconcileWorker) {
+      this.reconcileWorker.terminate();
+      this.reconcileWorker = null;
+    }
+  }
+
+  public runReconciliation(
+    params: {
+      runId: string;
+      leftDataset: ColumnarDataset;
+      rightDataset: ColumnarDataset;
+      leftRowOriginIndices?: number[];
+      rightRowOriginIndices?: number[];
+      config: ReconciliationConfig;
+    },
+    onProgress?: ReconcileProgressCallback,
+  ): { requestId: string; promise: Promise<ReconciliationRun> } {
+    const worker = this.reconcileWorker ?? this.createReconcileWorker();
+    const requestId = this.nextRequestId('reconcile');
+    const promise = new Promise<ReconciliationRun>((resolve, reject) => {
+      this.reconcileJobs.set(requestId, {
+        resolve: resolve as (v: never) => void,
+        reject,
+        onProgress,
+      });
+      const req: ReconcileWorkerRequest = {
+        type: 'run-reconcile',
+        requestId,
+        ...params,
+      };
+      worker.postMessage(req);
+    });
+    return { requestId, promise };
+  }
+
+  /**
+   * Immediately terminates the comparison worker and leaves previous runs intact.
+   */
+  public cancelReconciliation(): void {
+    for (const [, job] of this.reconcileJobs) {
+      job.reject(new Error('Comparison cancelled'));
+    }
+    this.reconcileJobs.clear();
+    this.terminateReconcileWorker();
+    // Pre-spawn clean worker ready for next run
+    this.createReconcileWorker();
+  }
+
+  private createExportWorker(): Worker {
+    const worker = new Worker(new URL('./reconcileWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+
+    worker.onmessage = (event: MessageEvent<ReconcileWorkerResponse>) => {
+      const msg = event.data;
+      const pending = this.exportJobs.get(msg.requestId);
+      if (!pending) {
+        return;
+      }
+      if (msg.type === 'progress') {
+        pending.onProgress?.({
+          stage: msg.stage,
+          percent: msg.percent,
+          detail: msg.detail,
+        });
+        return;
+      }
+      this.exportJobs.delete(msg.requestId);
+      if (msg.type === 'error') {
+        pending.reject(new Error(msg.message));
+        return;
+      }
+      if (msg.type === 'export-complete') {
+        pending.resolve({ filename: msg.filename, blob: msg.blob } as never);
+      }
+    };
+
+    worker.onerror = (err) => {
+      const error = new Error(err.message || 'Excel export worker failed.');
+      for (const [, job] of this.exportJobs) {
+        job.reject(error);
+      }
+      this.exportJobs.clear();
+      if (this.exportWorker) {
+        this.exportWorker.terminate();
+        this.exportWorker = null;
+      }
+    };
+
+    this.exportWorker = worker;
+    return worker;
+  }
+
+  public exportReconciliationReport(
+    params: {
+      run: ReconciliationRun;
+      annotations: Record<string, ReviewAnnotation>;
+      options: ReconciliationReportOptions;
+    },
+    onProgress?: ReconcileProgressCallback,
+  ): Promise<{ filename: string; blob: Blob }> {
+    const worker = this.exportWorker ?? this.createExportWorker();
+    const requestId = this.nextRequestId('export-report');
+    return new Promise<{ filename: string; blob: Blob }>((resolve, reject) => {
+      this.exportJobs.set(requestId, {
+        resolve: resolve as (v: never) => void,
+        reject,
+        onProgress,
+      });
+      const req: ReconcileWorkerRequest = {
+        type: 'export-xlsx-report',
+        requestId,
+        ...params,
+      };
+      worker.postMessage(req);
+    });
+  }
+
+  public cancelReportExport(): void {
+    for (const [, job] of this.exportJobs) {
+      job.reject(new Error('Report generation cancelled'));
+    }
+    this.exportJobs.clear();
+    if (this.exportWorker) {
+      this.exportWorker.terminate();
+      this.exportWorker = null;
+    }
   }
 }
 

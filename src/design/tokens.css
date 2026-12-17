@@ -35,6 +35,7 @@
   /* Lime Discipline Helpers (<= 3% of screen) */
   --lime-soft: rgba(199, 255, 46, 0.14);
   --lime-deep: #3E5F00;
+  --lime-ink: #0A0A0A;
 
   /* Semantic Surface Aliases */
   --canvas: var(--paper);
@@ -45,6 +46,7 @@
   --ink-3: var(--text-3);
   --ink-muted: var(--slate);
   --on-ink: var(--paper);
+  --tooltip-bg: var(--ink);
   --row-hover: rgba(10, 10, 10, 0.03);
 
   /* Data-State Tokens (Light) */
@@ -69,7 +71,7 @@
   --cat-missing-key-bg: #D9DCDF;
   --cat-missing-key-ink: #4A5057;
 
-  /* Data-State Dark Alpha Variants (14%) */
+  /* Data-State Dark Alpha Variants (14%) & Readable On-Dark Inks */
   --cat-match-dark-bg: rgba(199, 255, 46, 0.14);
   --cat-differs-dark-bg: rgba(255, 204, 102, 0.14);
   --cat-only-a-dark-bg: rgba(255, 130, 108, 0.14);
@@ -77,6 +79,11 @@
   --cat-duplicate-dark-bg: rgba(169, 152, 240, 0.14);
   --cat-ambiguous-dark-bg: rgba(201, 208, 214, 0.14);
   --cat-missing-key-dark-bg: rgba(167, 174, 181, 0.14);
+
+  --cat-differs-on-dark: #FFE9B8;
+  --cat-only-a-on-dark: #FFD9D2;
+  --cat-only-b-on-dark: #D6E6F5;
+  --cat-duplicate-on-dark: #E3DDF5;
 
   /* Hatch line density */
   --hatch-alpha: 14%;
@@ -153,6 +160,93 @@
   --glass-bg: rgba(18, 18, 18, 0.92);
   --glass-border: var(--line-dark);
   --scrim: rgba(0, 0, 0, 0.65);
+}
+
+/* ALVEIL OBSIDIAN (/app Workbench Theme) — leaves :root MONO untouched on / */
+[data-theme='obsidian'] {
+  color-scheme: dark;
+
+  --obsidian: #0E0E0F;
+  --obsidian-2: #151517;
+  --obsidian-3: #1C1C20;
+  --lime-ink: #0A0A0A;
+
+  --paper: #000000;
+  --white: #0E0E0F;
+  --paper-2: #151517;
+  --mist: #2E3238;
+  --slate: #878C96;
+  --ink: #F7F7F1;
+
+  --ink-2: #A7AEB5;
+  --ink-3: #878C96;
+  --ink-muted: #878C96;
+  --on-ink: #0A0A0A;
+  --tooltip-bg: #151517;
+  --row-hover: rgba(255, 255, 255, 0.04);
+
+  --canvas: #000000;
+  --surface: #0E0E0F;
+  --surface-2: #151517;
+  --surface-sunken: #151517;
+  --text: #F7F7F1;
+  --text-2: #A7AEB5;
+  --text-3: #878C96;
+
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --line-dark: rgba(255, 255, 255, 0.08);
+  --line-dark-strong: rgba(255, 255, 255, 0.18);
+
+  --graphite: #0E0E0F;
+  --graphite-2: #151517;
+
+  --lime-soft: rgba(199, 255, 46, 0.14);
+  --lime-deep: #C7FF2E;
+
+  /* Dark-surface high-contrast status accents (>= 6.0:1 on #0E0E0F) */
+  --cat-match-bg: rgba(199, 255, 46, 0.14);
+  --cat-match-ink: #C7FF2E;
+
+  --cat-differs-bg: rgba(245, 183, 49, 0.14);
+  --cat-differs-ink: #F5B731;
+
+  --cat-only-a-bg: rgba(255, 138, 122, 0.14);
+  --cat-only-a-ink: #FF8A7A;
+
+  --cat-only-b-bg: rgba(56, 223, 245, 0.14);
+  --cat-only-b-ink: #38DFF5;
+
+  --cat-duplicate-bg: rgba(179, 163, 255, 0.14);
+  --cat-duplicate-ink: #B3A3FF;
+
+  --cat-ambiguous-bg: rgba(167, 174, 181, 0.16);
+  --cat-ambiguous-ink: #D2D7DE;
+
+  --cat-missing-key-bg: rgba(135, 140, 150, 0.16);
+  --cat-missing-key-ink: #B8BEC7;
+
+  --cat-differs-on-dark: #F5B731;
+  --cat-only-a-on-dark: #FF8A7A;
+  --cat-only-b-on-dark: #38DFF5;
+  --cat-duplicate-on-dark: #B3A3FF;
+
+  --radius-card: 28px;
+  --radius-card-lg: 28px;
+  --radius-card-md: 20px;
+
+  --glass-bg: rgba(14, 14, 15, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --nav-bg: rgba(14, 14, 15, 0.92);
+  --nav-bg-dark: rgba(0, 0, 0, 0.92);
+  --scrim: rgba(0, 0, 0, 0.72);
+  --fade-edge: #0E0E0F;
+
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 36px -14px rgba(0, 0, 0, 0.75);
+  --shadow-3: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 24px 56px -16px rgba(0, 0, 0, 0.85);
+  --shadow-primary: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 2px 6px rgba(0, 0, 0, 0.45);
+  --shadow-dark: 0 1px 0 rgba(255, 255, 255, 0.06) inset;
 }
 
 /* Accessible 45deg 1px Hatch Patterns (Colour + Pattern) */

@@ -1,0 +1,27 @@
+# ALVEIL Platform Migration Plan (`docs/MIGRATION.md`)
+
+**Baseline verified at Stage 0:** `npm test` executed on 4 test files, **37/37 passed** (`src/engine/cleaning/__tests__/cleaning.test.ts` (17), `src/engine/reconciliation/__tests__/reconciliation.test.ts` (9), `src/engine/import/__tests__/import.test.ts` (9), `src/engine/export/__tests__/reconciliationReport.test.ts` (2)).
+
+## 1. Existing Module Inventory & Migration Map
+
+| Current Module | Role Today | Batch 1 Migration Target |
+| :--- | :--- | :--- |
+| `src/engine/import/csvParser.ts`, `xlsxParser.ts`, `zipGuard.ts`, `warnings.ts`, `types.ts`, `sampleData.ts` | Parses CSV/TSV/XLSX in browser workers with zip-bomb & macro checks, builds legacy `ColumnarDataset`. | Kept as parser/safety primitives. Wrapped by `src/core/connectors/FileSource.ts` and registered as `'ingest.file'` producing immutable `DatasetVersion` backed by chunked `ColumnStore`. |
+| `src/engine/profile/profiler.ts` | Computes per-column cardinality, null counts, top values, mixed types. | Kept pure; invoked over `DatasetVersion` projections and inside Explorer/profile worker. |
+| `src/engine/cleaning/operations.ts`, `pipeline.ts`, `safeRegex.ts`, `types.ts`, `recipes.ts` | 17 pure cleaning operations (`trim`, `collapse-whitespace`, `change-case`, `unicode-normalize`, `remove-characters`, `find-replace`, `normalize-placeholders`, `remove-blank-rows`, `remove-empty-columns`, `deduplicate`, `standardize-number`, `standardize-date`, `rename-column`, `reorder-columns`, `remove-column`, `derived-column`, `confirm-type`) plus `suggestCleaningFixes` and `localStorage` recipe helpers. | Adapted via thin registered operations `'prepare.<op>'` in `src/core/operations/prepareOps.ts`. Each execution takes a `DatasetVersion` + validated `zod` config and returns a new immutable `DatasetVersion` with compact per-row `Lineage` pointing back to source rows. Linear step list in `workbenchStore` replaced by hash-chained `Ledger` branching history (`undo`/`redo`/`checkout`). |
+| `src/engine/reconciliation/reconcile.ts`, `normalize.ts`, `suggestions.ts`, `types.ts` | Deterministic 7-step two-file reconciliation engine with accounting invariant and denominator-explicit summary. | Wrapped as `'reconcile.match'` (`src/core/operations/reconcileOp.ts`) emitting named output `DatasetVersion`s (`matched`, `differs`, `onlyA`, `onlyB`, `duplicates`, `ambiguous`, `missingKey`), strict `ReconciliationSummary`, and full per-row `Lineage` back to both left and right input rows. |
+| `src/engine/export/exporters.ts`, `reconciliationReport.ts` | Builds formula-neutralized CSV bytes and styled OOXML XLSX workbooks (via SheetJS + `fflate`). | Adapted into `'export.xlsx'` and `'export.csv'` (`src/core/operations/exportOps.ts`) returning immutable `Artifact` payloads (`Uint8Array` + filename + mimeType + sha256) without calling DOM APIs inside `src/core`. |
+| `src/workers/workerManager.ts`, `importWorker.ts`, `cleaningWorker.ts`, `profileWorker.ts`, `reconcileWorker.ts` | Dispatches file parsing, profiling, cleaning, reconciliation, and report exports across dedicated Web Workers. | Augmented by `src/core/engine/Executor.ts` + `src/workers/coreWorker.ts` supporting `OperationRegistry` execution, `AbortSignal` worker termination with zero partial Ledger commits, and structured 4-part error payloads (`title`, `whatHappened`, `whatIsUntouched`, `nextStep`). |
+| `src/store/workbenchStore.ts` | Single Zustand store holding raw datasets, per-dataset linear cleaning arrays (`pointer`), reconciliation runs, UI prefs. | Refactored into a reactive UI & projection store backed by the immutable `DatasetVersion` repository, append-only SHA-256 hash-chained `Ledger`, local metadata-only run log (no row contents), and `Executor` commands. |
+| `src/design/tokens.css`, `src/components/ui/*`, `src/components/app/WorkspaceShell.tsx`, `ImportView.tsx`, `StageViews.tsx` | ALVEIL MONO light content panel inside dark rail, plus existing Clean/Compare/Explorer workspaces. | App shell upgraded to **ALVEIL OBSIDIAN** (`[data-theme="obsidian"]` scoped dark shell with floating 72px/248px rail, header workspace bar, dedicated 360–430px mobile shell, custom SVG/DOM charts, real-state Home dashboard, updated Import copy & disclosure). Landing page (`/`) and legal pages stay untouched on `:root` MONO tokens. |
+| `src/config/plans.ts`, `src/lib/supabase.ts` | Plan limits/definitions (`free`, `pro`, `business`) & Supabase config-only client. | Read directly by Home segmented plan meter and Settings; zero row data or cell values ever leave the browser. |
+
+## 2. Preserved Scope Exclusions
+- `/` (`src/pages/Landing.tsx`, `src/components/landing/*`) — untouched.
+- Legal & documentation routes (`/privacy`, `/terms`, `/security`, `/help`, `/formats`, `/limitations`, `/changelog`, `/sign-in`, `404`) — untouched.
+- `supabase/` SQL migrations & Edge functions — untouched.
+
+## 3. Core Invariants Check
+- `src/core/**` has zero DOM, React, Zustand, or browser-global imports (`tsconfig.core.json` compiles strictly with `"lib": ["ES2022"]`, `"types": []`, enforced alongside ESLint `no-restricted-imports` and Vitest purity checks).
+- Every capability runs as an `OperationDefinition<C, O>` registered in `OperationRegistry`.
+- `Ledger` links every `OperationRun` via SHA-256 `prevHash` -> `hash` chain with `verifyChain()` tamper detection and immutable branching `checkout`/`undo`/`redo`.

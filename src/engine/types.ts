@@ -303,7 +303,7 @@ export type WorkerResponse =
       type: 'export-complete';
       requestId: string;
       manifest: ExportManifest;
-      blob: Blob;
+      bytes: Uint8Array;
     }
   | {
       type: 'cancelled';

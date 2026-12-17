@@ -14,7 +14,7 @@ export function AlveilMark({
 }: AlveilMarkProps) {
   const strokeColor =
     surface === 'dark' ? 'var(--text-on-dark)' : 'var(--ink)';
-  const innerStroke = surface === 'dark' ? 'var(--ink)' : 'var(--ink)';
+  const innerStroke = 'var(--lime-ink)';
 
   return (
     <svg

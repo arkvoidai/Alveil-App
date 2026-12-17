@@ -209,10 +209,10 @@ export function ImportView() {
         <div className="min-w-0">
           <p className="text-label-subtle">Add files</p>
           <h1 className="mt-1.5 text-h2 text-[var(--ink)]">
-            Add spreadsheets locally
+            Add your files
           </h1>
           <p className="mt-1.5 max-w-[58ch] text-[15px] text-[var(--text-2)]">
-            Parse CSV, TSV, and XLSX spreadsheets in an isolated browser worker. Leading zeros, raw cell values, and formula text are preserved without execution.
+            Drop CSV or Excel files here. They stay in this tab and are never uploaded.
           </p>
         </div>
 
@@ -223,7 +223,7 @@ export function ImportView() {
             leadingIcon={<Sparkles className="h-4 w-4" />}
             onClick={handleLoadSample}
           >
-            Load sample data
+            Use sample data
           </Button>
           <Button
             variant="primary"
@@ -360,10 +360,10 @@ export function ImportView() {
       >
         <MiniVeilIllustration />
         <h2 className="mt-5 font-display text-[22px] font-semibold tracking-tight text-[var(--ink)]">
-          Drop CSV, TSV, or XLSX files here
+          Drop CSV or Excel files here
         </h2>
         <p className="mx-auto mt-2 max-w-[48ch] text-[15px] text-[var(--text-2)]">
-          Files stay inside your browser tab’s memory. Size and macro safety checks run before opening.
+          They stay in this tab and are never uploaded.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -373,20 +373,26 @@ export function ImportView() {
             leadingIcon={<Upload className="h-4 w-4" />}
             onClick={() => fileInputRef.current?.click()}
           >
-            Select files from device
+            Choose files
           </Button>
           <Button
             variant="secondary"
             size="md"
             onClick={handleLoadSample}
           >
-            Load sample pair (~300 rows)
+            Use sample data
           </Button>
         </div>
 
-        <p className="mt-4 font-mono text-[12px] text-[var(--text-3)]">
-          CSV, TSV, or XLSX · Max 300 MB uncompressed · Macros rejected
-        </p>
+        <details className="mx-auto mt-5 max-w-[480px] text-left">
+          <summary className="inline-flex cursor-pointer list-none items-center justify-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--line)] bg-[var(--paper-2)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--text-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]">
+            File limits
+          </summary>
+          <div className="mt-2.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--paper-2)] p-3.5 text-[13px] text-[var(--text-2)] space-y-1">
+            <p>Supported: CSV, TSV, and XLSX spreadsheets up to 300 MB uncompressed.</p>
+            <p>Security: Macro-enabled workbooks (.xlsm) and active macros are rejected automatically; formula strings are read as text without evaluation.</p>
+          </div>
+        </details>
       </motion.div>
 
       {/* Loaded datasets summary */}

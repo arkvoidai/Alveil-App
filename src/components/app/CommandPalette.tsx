@@ -108,12 +108,12 @@ export function CommandPalette({ onRequestClearWorkspace }: CommandPaletteProps)
 
     const navItems: CommandAction[] = [
       {
-        id: 'nav-workspace',
-        label: 'Go to Workspace overview',
+        id: 'nav-home',
+        label: 'Go to Home',
         category: 'Navigation',
-        keywords: 'home overview status summary',
+        keywords: 'home workspace overview summary status ledger',
         icon: Layers,
-        run: go('workspace'),
+        run: go('home'),
       },
       {
         id: 'nav-import',
@@ -141,7 +141,7 @@ export function CommandPalette({ onRequestClearWorkspace }: CommandPaletteProps)
       },
       {
         id: 'nav-reconcile',
-        label: 'Compare two files (In build)',
+        label: 'Go to Compare two files',
         category: 'Navigation',
         keywords: 'reconcile match keys diff compare',
         icon: GitCompare,
@@ -165,17 +165,17 @@ export function CommandPalette({ onRequestClearWorkspace }: CommandPaletteProps)
       },
       {
         id: 'nav-results',
-        label: 'Results (In build)',
+        label: 'Go to Results',
         category: 'Navigation',
-        keywords: 'discrepancies outcome audit',
+        keywords: 'discrepancies outcome audit results',
         icon: Database,
         run: go('results'),
       },
       {
         id: 'nav-export',
-        label: 'Export reports (In build)',
+        label: 'Go to Export report',
         category: 'Navigation',
-        keywords: 'download csv xlsx manifest',
+        keywords: 'download csv xlsx excel report manifest',
         icon: ArrowRight,
         run: go('export'),
       },

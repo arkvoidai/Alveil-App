@@ -45,10 +45,10 @@ const lightToneClasses: Record<BadgeTone, string> = {
 
 const darkToneClasses: Record<BadgeTone, string> = {
   match: 'bg-[var(--cat-match-dark-bg)] text-[var(--lime)]',
-  differs: 'bg-[var(--cat-differs-dark-bg)] text-[var(--cat-differs-bg)]',
-  'only-in-A': 'bg-[var(--cat-only-a-dark-bg)] text-[var(--cat-only-a-bg)]',
-  'only-in-B': 'bg-[var(--cat-only-b-dark-bg)] text-[var(--cat-only-b-bg)]',
-  duplicate: 'bg-[var(--cat-duplicate-dark-bg)] text-[var(--cat-duplicate-bg)]',
+  differs: 'bg-[var(--cat-differs-dark-bg)] text-[var(--cat-differs-on-dark)]',
+  'only-in-A': 'bg-[var(--cat-only-a-dark-bg)] text-[var(--cat-only-a-on-dark)]',
+  'only-in-B': 'bg-[var(--cat-only-b-dark-bg)] text-[var(--cat-only-b-on-dark)]',
+  duplicate: 'bg-[var(--cat-duplicate-dark-bg)] text-[var(--cat-duplicate-on-dark)]',
   ambiguous: 'bg-[var(--cat-ambiguous-dark-bg)] text-[var(--text-on-dark)]',
   'missing-key':
     'bg-[var(--cat-missing-key-dark-bg)] text-[var(--text-on-dark-2)]',

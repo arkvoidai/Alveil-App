@@ -13,7 +13,12 @@
 - **Formula cells**: ALVEIL preserves both cached values (`cell.v` / `cell.w`) and formula text (`cell.f`), displaying a `"formula"` badge in the Explorer. Formulas are **never executed or recalculated** in the browser.
 - **Merged cells**: Merged Excel ranges flatten to their top-left cell value and emit a `MERGED_CELLS_FLATTENED` notice during import.
 
+## Matching & Export Guarantees (Intentional Boundaries)
+
+- **No fuzzy matching or row-position fallback**: Compare aligns records solely on deterministic exact or explicitly normalised ID columns. Repeated keys appearing on both sides are classified as `Needs review` (`AMBIGUOUS`) and never auto-joined via many-to-many cartesian products.
+- **No automatic currency/unit conversion**: Money columns warn `"Contains money values — currency/units are not converted"`; numeric tolerances compare parsed magnitudes only.
+
 ## Staged Workbench Releases
 
-- **Available now**: Privacy-first Workbench Shell (`/app`), local Web Worker CSV/TSV/XLSX Import & 3-step Wizard, deterministic sample datasets, virtualized Data Explorer with off-thread column profiling, non-destructive Cleaning Workspace (`/app/clean`), configuration-only Cleaning Recipes (`/app/recipes`), and formula-injection-protected CSV/XLSX exports from Clean.
-- **Arrives in later releases**: Schema Validation (`Validate`), Two-Sheet Key Reconciliation (`Reconcile`, `Merge`, `Results`), and full Reconciliation Audit Exports (`Export`).
+- **Available now**: Privacy-first Workbench Shell (`/app`), local Web Worker CSV/TSV/XLSX Import & 3-step Wizard, deterministic sample datasets, virtualized Data Explorer with off-thread column profiling, non-destructive Cleaning Workspace (`/app/clean`), configuration-only Cleaning Recipes (`/app/recipes`), deterministic Two-File Compare (`/app/compare` / `/app/reconcile`), virtualized Results & side-by-side Inspector (`/app/results`), and 10-sheet Excel + CSV discrepancy reports (`/app/export`).
+- **Arrives in later releases**: Schema Validation (`Check` / `Validate`) and Join & Consolidate Tables (`Combine` / `Merge`).

@@ -1,5 +1,21 @@
 # ALVEIL Changelog
 
+## Release 06 — Business Data Operations Platform Core & ALVEIL OBSIDIAN App Shell
+
+- **Pure Core Architecture (`src/core/`)**: Separated core data models (`ColumnStore`, immutable `DatasetVersion`, compact `Lineage`, monotonic ULIDs, `ExactDecimal`, SHA-256) and execution engine (`OperationRegistry` with `zod` validation, SHA-256 hash-chained `Ledger` with branching undo/redo, atomic `CoreExecutor`) from React/DOM/Zustand — statically enforced via `npm run check:core` (`tsconfig.core.json` + ESLint `no-restricted-imports`/`no-restricted-globals`).
+- **Typed Operations & Web Worker Execution**: Migrated ingest (`ingest.file`), profiling (`profile.dataset`), all 17 cleaning steps (`prepare.*`), two-file reconciliation (`reconcile.match`), and workbook exports (`export.xlsx`, `export.csv`) onto registered operations backed by `coreWorker.ts`, while keeping `combine.merge`, `check.validate`, `connector.api`, and `connector.folder` honestly labeled as in build.
+- **Lineage & Privacy-Strict Run Log**: Added `traceRow()` support in Explorer (`"Trace source"` modal showing physical source `(filename, sheetName, sourceRowNumber)` + version hops) and a metadata-only local activity log (`alveil.runlog.v1`) guaranteed to store zero filenames, headers, keys, or cell contents.
+- **ALVEIL OBSIDIAN Theme (`/app`)**: Built dark Obsidian token layer (`[data-theme='obsidian']` in `tokens.css`) leaving light `/` and legal routes untouched; rebuilt desktop collapsible floating rail shell and mobile 56px top bar + 3px progress strip + keyboard-aware 5-slot bottom bar + full-height menu sheet.
+- **Real-State Home Dashboard & Custom Charts**: Added `HomeDashboardView` wired live to Zustand, `Ledger`, `RunLogSummary`, and `plans.ts`, featuring custom SVG/CSS `CapsuleBarChart`, `SegmentedCapsuleMeter`, and `HatchedAccountingBar` components.
+
+## Release 05 — Deterministic Compare, Results Inspector & Audit Excel Reports
+
+- Built the deterministic Two-File Compare workspace at `/app/compare` (with `/app/reconcile` alias, `/app/results`, and `/app/export`), automatically reading derived cleaned datasets with original source row lineage (`rowOriginIndices`) when cleaning steps exist, or original imported tables otherwise.
+- Added Guided mode word-based stepper (`Pick files`, `Match columns`, `Choose the ID`, `Choose what to compare`, `Review`, `Run` with slim `--lime` progress line) and Advanced mode single scrollable configuration with jump links and technical tooltips.
+- Implemented interactive SVG Bezier column mapping (`FieldMappingStep`) supporting pointer drag, tap-to-pair, and keyboard `<Select>` dropdowns, deterministic confidence scoring (`High` / `Medium` / `Low`, never auto-accepting `Low`), explicit unmapped column tracking, all-OFF key normalisation toggles (`IdConfigStep` with live 8-row preview and leading-zero warning), and per-column comparison rules with explicit absolute/relative tolerances and currency non-conversion notices (`CompareRulesStep`).
+- Added the 7-step deterministic reconciliation engine (`src/engine/reconciliation/`) running in `src/workers/reconcileWorker.ts` with strict accounting invariants (`sum(dispositions) === inputRowCount`), collision-safe length-prefixed composite keys, refusal of many-to-many `AMBIGUOUS` joins, and clean worker-termination cancellation leaving prior runs intact.
+- Built `ResultsDashboardView` featuring 7 hatched `CountUp` outcome tiles, dual File A/File B stacked accounting bars, denominator-explicit rate statement, `@tanstack/react-virtual` results grid, responsive `ResultInspector` drawer/sheet with character-level diff highlights and local-only `Reviewed`/`Flagged`/note annotations, and `ExportReportDialog` exporting up to 10 styled, frozen-header `.xlsx` sheets (with leading-zero `@` text formatting and formula neutralization) or custom delimiter/encoding CSV differences.
+
 ## Release 04 — Non-Destructive Cleaning Workspace, Recipes & Safe Exports
 
 - Added the non-destructive Cleaning workspace at `/app/clean` powered by `src/engine/cleaning/` (`operations.ts`, `pipeline.ts`, `safeRegex.ts`) and `src/workers/cleaningWorker.ts`. Original imported datasets remain immutable; Undo, Redo, and timeline time-travel jump through derived pipeline snapshots in a background worker while preserving original row lineage.

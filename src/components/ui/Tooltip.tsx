@@ -57,7 +57,7 @@ export function Tooltip({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14, ease: EASE_OUT }}
             className={[
-              'pointer-events-none absolute z-[var(--z-overlay)] w-max max-w-[240px] rounded-[12px] border border-[var(--line-dark)] bg-[var(--ink)] px-3 py-1.5 text-[13px] font-medium text-[var(--text-on-dark)] shadow-[var(--shadow-dark)]',
+              'pointer-events-none absolute z-[var(--z-overlay)] w-max max-w-[240px] rounded-[12px] border border-[var(--line-dark-strong)] bg-[var(--tooltip-bg)] px-3 py-1.5 text-[13px] font-medium text-[var(--text-on-dark)] shadow-[var(--shadow-2)]',
               positionClasses,
             ].join(' ')}
           >

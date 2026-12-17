@@ -13,7 +13,7 @@ const toneClasses: Record<PillTone, string> = {
   accent:
     'bg-[var(--lime-soft)] text-[var(--lime-deep)] border border-[var(--lime-deep)]/25',
   dark:
-    'bg-[var(--ink)] text-[var(--paper)] border border-[var(--ink)]',
+    'bg-[var(--ink)] text-[var(--on-ink)] border border-[var(--ink)]',
 };
 
 export function Pill({

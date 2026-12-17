@@ -3,14 +3,15 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Modal, Button } from '../components/ui';
 import { WorkspaceShell } from '../components/app/WorkspaceShell';
 import { ImportView } from '../components/app/ImportView';
+import { HomeDashboardView } from '../components/app/HomeDashboardView';
 import { DataExplorerView } from '../components/app/DataExplorerView';
 import { CleanWorkspaceView } from '../components/app/clean/CleanWorkspaceView';
 import { RecipesView } from '../components/app/clean/RecipesView';
+import { CompareWorkspaceView } from '../components/app/compare/CompareWorkspaceView';
 import {
   HelpView,
   SettingsView,
   SoonStageView,
-  WorkspaceOverviewView,
 } from '../components/app/StageViews';
 import { useWorkbenchStore } from '../store/workbenchStore';
 
@@ -30,8 +31,28 @@ export default function WorkbenchPage() {
         setActiveNav('clean');
         return;
       }
+      if (
+        (location.pathname === '/app/compare' ||
+          location.pathname === '/app/reconcile') &&
+        activeNav !== 'reconcile'
+      ) {
+        setActiveNav('reconcile');
+        return;
+      }
+      if (location.pathname === '/app/results' && activeNav !== 'results') {
+        setActiveNav('results');
+        return;
+      }
+      if (location.pathname === '/app/export' && activeNav !== 'export') {
+        setActiveNav('export');
+        return;
+      }
       if (location.pathname === '/app/recipes' && activeNav !== 'recipes') {
         setActiveNav('recipes');
+        return;
+      }
+      if (location.pathname === '/app/home' && activeNav !== 'home') {
+        setActiveNav('home');
         return;
       }
       return;
@@ -40,9 +61,17 @@ export default function WorkbenchPage() {
     const desiredPath =
       activeNav === 'clean'
         ? '/app/clean'
-        : activeNav === 'recipes'
-          ? '/app/recipes'
-          : '/app';
+        : activeNav === 'reconcile'
+          ? location.pathname === '/app/reconcile'
+            ? '/app/reconcile'
+            : '/app/compare'
+          : activeNav === 'results'
+            ? '/app/results'
+            : activeNav === 'export'
+              ? '/app/export'
+              : activeNav === 'recipes'
+                ? '/app/recipes'
+                : '/app';
 
     if (location.pathname !== desiredPath) {
       prevPathRef.current = desiredPath;
@@ -52,8 +81,9 @@ export default function WorkbenchPage() {
 
   const renderContent = () => {
     switch (activeNav) {
+      case 'home':
       case 'workspace':
-        return <WorkspaceOverviewView />;
+        return <HomeDashboardView />;
       case 'import':
         return <ImportView />;
       case 'explorer':
@@ -63,10 +93,19 @@ export default function WorkbenchPage() {
       case 'recipes':
         return <RecipesView />;
       case 'reconcile':
+        return <CompareWorkspaceView key="compare-setup" initialTab="setup" />;
+      case 'results':
+        return <CompareWorkspaceView key="compare-results" initialTab="results" />;
+      case 'export':
+        return (
+          <CompareWorkspaceView
+            key="compare-export"
+            initialTab="results"
+            initialOpenExport
+          />
+        );
       case 'merge':
       case 'validate':
-      case 'results':
-      case 'export':
         return <SoonStageView stage={activeNav} />;
       case 'settings':
         return (

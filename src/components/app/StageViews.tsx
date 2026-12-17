@@ -11,7 +11,7 @@ import { useWorkbenchStore, type WorkbenchNavId } from '../../store/workbenchSto
 import { Badge, Button, Card, Kbd, Pill, Segmented, toast } from '../ui';
 
 const IN_BUILD_DETAILS: Record<
-  'clean' | 'reconcile' | 'merge' | 'validate' | 'results' | 'export' | 'recipes',
+  'merge' | 'validate',
   {
     stepTag: string;
     title: string;
@@ -21,32 +21,6 @@ const IN_BUILD_DETAILS: Record<
     targetNav: WorkbenchNavId;
   }
 > = {
-  clean: {
-    stepTag: 'Clean',
-    title: 'Clean & Normalize Columns',
-    summary:
-      'Standardize whitespace, case, mixed date formats, leading zeros, and currency symbols with an undoable step log.',
-    capabilities: [
-      'Trim leading and trailing spaces across selected key columns',
-      'Normalize ISO, slash, and month-text dates to a single target format',
-      'Strip currency marks while keeping raw original values recoverable',
-    ],
-    ctaLabel: 'Inspect columns in Explorer',
-    targetNav: 'explorer',
-  },
-  reconcile: {
-    stepTag: 'Compare',
-    title: 'Two-File Key & Amount Matching',
-    summary:
-      'Align your first file and second file on normalized keys, apply numeric tolerances, and classify every row into clear audit outcomes.',
-    capabilities: [
-      'Multi-column key matching (case, whitespace, punctuation)',
-      'Exact and penny-tolerance amount comparisons inside Web Workers',
-      'Clear row outcomes: Match, Differs, Only in first file, Only in second file, Duplicate, Ambiguous, Missing key',
-    ],
-    ctaLabel: 'Open loaded files in Explorer',
-    targetNav: 'explorer',
-  },
   merge: {
     stepTag: 'Combine',
     title: 'Join & Consolidate Tables',
@@ -57,8 +31,8 @@ const IN_BUILD_DETAILS: Record<
       'Clear audit trail columns showing the source file and original row number',
       'Zero silent row drops when duplicate keys appear',
     ],
-    ctaLabel: 'Prepare tables in Add files',
-    targetNav: 'import',
+    ctaLabel: 'Compare two files now',
+    targetNav: 'reconcile',
   },
   validate: {
     stepTag: 'Check',
@@ -71,45 +45,6 @@ const IN_BUILD_DETAILS: Record<
       'Export machine-readable validation issue summaries',
     ],
     ctaLabel: 'Inspect column types in Explorer',
-    targetNav: 'explorer',
-  },
-  results: {
-    stepTag: 'Results',
-    title: 'Discrepancy Audit & Drill-Down',
-    summary:
-      'Review side-by-side differences, filter by outcome category, and trace every variance back to its source row numbers.',
-    capabilities: [
-      'Category counters for Match, Differs, Only in first/second file, Duplicate, Ambiguous, Missing key',
-      'Side-by-side cell delta inspection including numeric variance',
-      'Accessible hatch patterns paired with category badges for clear visual distinction',
-    ],
-    ctaLabel: 'Add files to prepare data',
-    targetNav: 'import',
-  },
-  export: {
-    stepTag: 'Export',
-    title: 'Defensible Audit Exports',
-    summary:
-      'Generate CSV, XLSX, and JSON comparison workbooks accompanied by an explicit audit trail of steps and match rules.',
-    capabilities: [
-      'Separated outcome tabs or filtered discrepancy exports',
-      'Includes step history and match tolerance parameters',
-      'Built completely in browser memory with zero server upload',
-    ],
-    ctaLabel: 'Return to Explorer',
-    targetNav: 'explorer',
-  },
-  recipes: {
-    stepTag: 'Saved steps',
-    title: 'Reusable Cleaning & Match Steps',
-    summary:
-      'Save repeatable cleaning and key-mapping steps as portable templates for recurring month-end close cycles.',
-    capabilities: [
-      'Stores column rules and tolerances without ever storing spreadsheet rows',
-      'Optional account sync only for saved step definitions via sign-in',
-      'Replayable across updated monthly CSV and XLSX exports',
-    ],
-    ctaLabel: 'Inspect loaded schemas',
     targetNav: 'explorer',
   },
 };
@@ -279,50 +214,76 @@ export function SoonStageView({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <p className="text-label-subtle">{details.stepTag}</p>
-            <Pill tone="accent">In build</Pill>
+            <Pill tone="accent">Coming in the next release</Pill>
           </div>
           <h1 className="mt-2 text-h2 text-[var(--ink)]">{details.title}</h1>
-          <p className="mt-2 max-w-[58ch] text-[15px] leading-relaxed text-[var(--text-2)]">
+          <p className="mt-2 max-w-[58ch] text-[15px] leading-relaxed text-[var(--ink-2)]">
             {details.summary}
           </p>
         </div>
       </div>
 
-      <Card radius="lg" elevation={1} padding="lg">
-        <p className="text-label-subtle">Planned capabilities</p>
-        <ul className="mt-4 space-y-3">
-          {details.capabilities.map((cap) => (
-            <li
-              key={cap}
-              className="flex items-start gap-3 text-[15px] text-[var(--ink)]"
-            >
-              <span
-                aria-hidden="true"
-                className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[var(--lime)] ring-1 ring-[var(--ink)]/20"
-              />
-              <span className="min-w-0 wrap-anywhere">{cap}</span>
-            </li>
-          ))}
-        </ul>
+      <div className="grid auto-rows-auto gap-4 lg:grid-cols-3">
+        <Card radius="lg" elevation={1} padding="lg" className="lg:col-span-2">
+          <p className="text-label-subtle">Planned operation spec</p>
+          <ul className="mt-4 space-y-3">
+            {details.capabilities.map((cap) => (
+              <li
+                key={cap}
+                className="flex items-start gap-3 text-[15px] text-[var(--ink)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[var(--lime)]"
+                />
+                <span className="min-w-0 wrap-anywhere">{cap}</span>
+              </li>
+            ))}
+          </ul>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-5">
-          <Button
-            variant="primary"
-            size="md"
-            trailingIcon={<ArrowRight className="h-4 w-4" />}
-            onClick={() =>
-              setActiveNav(
-                datasetOrder.length > 0 ? details.targetNav : 'import',
-              )
-            }
-          >
-            {datasetOrder.length > 0 ? details.ctaLabel : 'Add files first'}
-          </Button>
-          <Button variant="ghost" size="md" onClick={() => setActiveNav('import')}>
-            Back to Add files
-          </Button>
-        </div>
-      </Card>
+          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-5">
+            <Button
+              variant="primary"
+              size="md"
+              trailingIcon={<ArrowRight className="h-4 w-4" />}
+              onClick={() =>
+                setActiveNav(
+                  datasetOrder.length > 0 ? details.targetNav : 'import',
+                )
+              }
+            >
+              {datasetOrder.length > 0 ? details.ctaLabel : 'Add files first'}
+            </Button>
+            <Button variant="ghost" size="md" onClick={() => setActiveNav('home')}>
+              Back to Home
+            </Button>
+          </div>
+        </Card>
+
+        <Card radius="lg" elevation={1} surface="subtle" padding="lg">
+          <p className="text-label-subtle">Connectors & flows (in build)</p>
+          <div className="mt-4 space-y-3 text-[14px]">
+            <div className="rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[var(--ink)]">REST API connector</span>
+                <Badge tone="neutral" showIcon={false}>In build</Badge>
+              </div>
+              <p className="mt-1 text-[13px] text-[var(--ink-2)]">
+                Coming in the next release: read-only JSON endpoint connector mapped into DatasetVersion stores.
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[var(--ink)]">Folder Watch connector</span>
+                <Badge tone="neutral" showIcon={false}>In build</Badge>
+              </div>
+              <p className="mt-1 text-[13px] text-[var(--ink-2)]">
+                Coming in the next release: browser File System Access polling for local drop folders.
+              </p>
+            </div>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

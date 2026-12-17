@@ -1,4 +1,9 @@
 import Papa from 'papaparse';
+import {
+  decodeUtf16,
+  decodeUtf8Strict,
+  decodeWindows1252,
+} from '../../core/model/encoding';
 import type { Cell, Column, ColumnId, Dataset, DatasetId, ImportWarning } from '../types';
 import {
   AlveilImportError,
@@ -29,48 +34,57 @@ export function decodeBytesWithEncoding(
 ): DecodedTextResult {
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return {
-      text: new TextDecoder('utf-8').decode(bytes.subarray(3)),
+      text: decodeUtf8Strict(bytes.subarray(3), false) ?? '',
       encoding: 'UTF-8 (BOM)',
       fallbackUsed: false,
     };
   }
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
     return {
-      text: new TextDecoder('utf-16le').decode(bytes.subarray(2)),
+      text: decodeUtf16(bytes.subarray(2), true),
       encoding: 'UTF-16LE',
       fallbackUsed: false,
     };
   }
   if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
     return {
-      text: new TextDecoder('utf-16be').decode(bytes.subarray(2)),
+      text: decodeUtf16(bytes.subarray(2), false),
       encoding: 'UTF-16BE',
       fallbackUsed: false,
     };
   }
 
   if (override !== 'auto') {
+    if (override === 'utf-16le') {
+      return { text: decodeUtf16(bytes, true), encoding: 'UTF-16LE', fallbackUsed: false };
+    }
+    if (override === 'utf-16be') {
+      return { text: decodeUtf16(bytes, false), encoding: 'UTF-16BE', fallbackUsed: false };
+    }
+    if (override === 'windows-1252') {
+      return { text: decodeWindows1252(bytes), encoding: 'WINDOWS-1252', fallbackUsed: false };
+    }
     return {
-      text: new TextDecoder(override).decode(bytes),
-      encoding: override.toUpperCase(),
+      text: decodeUtf8Strict(bytes, false) ?? '',
+      encoding: 'UTF-8',
       fallbackUsed: false,
     };
   }
 
-  try {
-    const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
+  const strictText = decodeUtf8Strict(bytes, true);
+  if (strictText !== null) {
     return {
-      text: strictUtf8.decode(bytes),
+      text: strictText,
       encoding: 'UTF-8',
       fallbackUsed: false,
     };
-  } catch {
-    return {
-      text: new TextDecoder('windows-1252').decode(bytes),
-      encoding: 'Windows-1252',
-      fallbackUsed: true,
-    };
   }
+
+  return {
+    text: decodeWindows1252(bytes),
+    encoding: 'Windows-1252',
+    fallbackUsed: true,
+  };
 }
 
 export function detectCsvDelimiter(sampleText: string): string {

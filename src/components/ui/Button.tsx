@@ -20,7 +20,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const lightVariantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--ink)] text-[var(--paper)] border border-[var(--ink)] shadow-[var(--shadow-primary)] hover:bg-[var(--graphite-2)]',
+    'bg-[var(--ink)] text-[var(--on-ink)] border border-[var(--ink)] shadow-[var(--shadow-primary)] hover:opacity-90',
   secondary:
     'bg-[var(--white)] text-[var(--ink)] border border-[var(--line)] shadow-[var(--shadow-1)] hover:border-[var(--line-strong)] hover:bg-[var(--paper-2)]',
   ghost:
@@ -31,13 +31,13 @@ const lightVariantClasses: Record<ButtonVariant, string> = {
 
 const darkVariantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--lime)] text-[var(--ink)] border border-[var(--lime)] hover:brightness-95 font-semibold',
+    'bg-[var(--lime)] text-[var(--lime-ink)] border border-[var(--lime)] hover:brightness-95 font-semibold',
   secondary:
     'bg-transparent text-[var(--text-on-dark)] border border-[var(--line-dark)] hover:border-[var(--line-dark-strong)] hover:bg-[var(--graphite-2)]',
   ghost:
     'bg-transparent text-[var(--text-on-dark-2)] border border-transparent hover:bg-[var(--graphite-2)] hover:text-[var(--text-on-dark)]',
   'quiet-danger':
-    'bg-transparent text-[var(--cat-only-a-bg)] border border-transparent hover:bg-[var(--cat-only-a-dark-bg)]',
+    'bg-transparent text-[var(--cat-only-a-ink)] border border-transparent hover:bg-[var(--cat-only-a-dark-bg)]',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -113,7 +113,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         showLimeChip ? (
           <span
             aria-hidden="true"
-            className="ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--lime)] text-[var(--ink)]"
+            className="ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--lime)] text-[var(--lime-ink)]"
           >
             {trailingIcon}
           </span>

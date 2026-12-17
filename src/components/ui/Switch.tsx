@@ -82,7 +82,7 @@ export function Switch({
             'block h-7 w-7 rounded-full shadow-[var(--shadow-1)]',
             isDark
               ? checked
-                ? 'bg-[var(--ink)]'
+                ? 'bg-[var(--lime-ink)]'
                 : 'bg-[var(--text-on-dark-2)]'
               : 'bg-[var(--surface)]',
           ].join(' ')}

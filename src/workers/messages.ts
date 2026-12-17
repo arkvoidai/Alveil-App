@@ -140,3 +140,47 @@ export type CleaningWorkerResponse =
       requestId: string;
       message: string;
     };
+
+export type ReconcileWorkerRequest =
+  | {
+      type: 'run-reconcile';
+      requestId: string;
+      runId: string;
+      leftDataset: ColumnarDataset;
+      rightDataset: ColumnarDataset;
+      leftRowOriginIndices?: number[];
+      rightRowOriginIndices?: number[];
+      config: import('../engine/reconciliation/types').ReconciliationConfig;
+    }
+  | {
+      type: 'export-xlsx-report';
+      requestId: string;
+      run: import('../engine/reconciliation/types').ReconciliationRun;
+      annotations: Record<string, import('../engine/reconciliation/types').ReviewAnnotation>;
+      options: import('../engine/reconciliation/types').ReconciliationReportOptions;
+    };
+
+export type ReconcileWorkerResponse =
+  | {
+      type: 'progress';
+      requestId: string;
+      stage: string;
+      percent: number;
+      detail: string;
+    }
+  | {
+      type: 'reconcile-complete';
+      requestId: string;
+      run: import('../engine/reconciliation/types').ReconciliationRun;
+    }
+  | {
+      type: 'export-complete';
+      requestId: string;
+      filename: string;
+      blob: Blob;
+    }
+  | {
+      type: 'error';
+      requestId: string;
+      message: string;
+    };

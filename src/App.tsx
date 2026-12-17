@@ -40,6 +40,10 @@ function AnimatedRoutes() {
             <Route path="/" element={<Landing />} />
             <Route path="/app" element={<Workbench />} />
             <Route path="/app/clean" element={<Workbench />} />
+            <Route path="/app/compare" element={<Workbench />} />
+            <Route path="/app/reconcile" element={<Workbench />} />
+            <Route path="/app/results" element={<Workbench />} />
+            <Route path="/app/export" element={<Workbench />} />
             <Route path="/app/recipes" element={<Workbench />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />

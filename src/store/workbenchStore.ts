@@ -1,4 +1,12 @@
 import { create } from 'zustand';
+import { CoreExecutor } from '../core/engine/Executor';
+import type { LocalRunMetadataEntry } from '../core/engine/RunLogSummary';
+import { columnarDatasetToDatasetVersion } from '../core/engine/VersionBridge';
+import { cleaningTypeToOperationId, type PrepareStepExecutionReport } from '../core/operations/prepareOps';
+import { defaultRegistry } from '../core/operations/registry';
+import { defaultIdGenerator } from '../core/model/id';
+import type { DatasetVersion } from '../core/model/DatasetVersion';
+import { createIdentityLineage } from '../core/model/Lineage';
 import type {
   ColumnId,
   DatasetId,
@@ -20,15 +28,27 @@ import type {
   DerivedDatasetResult,
   SuggestedFix,
 } from '../engine/cleaning/types';
+import type {
+  ReconciliationConfig,
+  ReconciliationRun as CompareRun,
+  ReviewAnnotation,
+} from '../engine/reconciliation/types';
 import {
   deleteRecipeFromStorage,
   loadSavedRecipes,
   renameRecipeInStorage,
   saveRecipeToStorage,
 } from '../engine/cleaning/recipes';
+import { createPlatformExecutorBackend } from '../workers/coreExecutorBackend';
 import { workerManager } from '../workers/workerManager';
+import {
+  appendLocalRunLog,
+  clearLocalRunLog,
+  loadLocalRunLog,
+} from './runLog';
 
 export type WorkbenchNavId =
+  | 'home'
   | 'workspace'
   | 'import'
   | 'explorer'
@@ -110,6 +130,10 @@ export interface DatasetCleaningState {
   computing: boolean;
   showOriginal: boolean;
   flashTrigger: number;
+  /** Immutable DatasetVersion ID produced at each cleaning step index (aligned 1:1 with steps). */
+  versionIdsByStepIndex?: string[];
+  /** Ledger run ID committed for each cleaning step index. */
+  runIdsByStepIndex?: string[];
 }
 
 export function createEmptyCleaningState(): DatasetCleaningState {
@@ -121,7 +145,24 @@ export function createEmptyCleaningState(): DatasetCleaningState {
     computing: false,
     showOriginal: false,
     flashTrigger: 0,
+    versionIdsByStepIndex: [],
+    runIdsByStepIndex: [],
   };
+}
+
+function createPlatformExecutor(): CoreExecutor {
+  return new CoreExecutor({
+    registry: defaultRegistry,
+    idGen: defaultIdGenerator,
+    backend: createPlatformExecutorBackend(defaultRegistry),
+  });
+}
+
+let activeExecutor = createPlatformExecutor();
+let compareAbortController: AbortController | null = null;
+
+export function getPlatformExecutor(): CoreExecutor {
+  return activeExecutor;
 }
 
 export interface WorkbenchState {
@@ -131,6 +172,13 @@ export interface WorkbenchState {
   uiMode: UiMode;
   railCollapsed: boolean;
   commandPaletteOpen: boolean;
+
+  // Platform core references (backed by CoreExecutor + Ledger + VersionStore)
+  ledgerTick: number;
+  rootVersionIdByDatasetId: Record<DatasetId, string>;
+  activeVersionIdByDatasetId: Record<DatasetId, string>;
+  reconciliationOutputVersionsByRunId: Record<string, Readonly<Record<string, string>>>;
+  runLog: LocalRunMetadataEntry[];
 
   // In-memory data (cleared on tab close)
   datasets: Record<DatasetId, ColumnarDataset>;
@@ -149,9 +197,12 @@ export interface WorkbenchState {
   cleaningByDatasetId: Record<DatasetId, DatasetCleaningState>;
   savedRecipes: CleaningRecipe[];
 
-  // Reserved slots for upcoming prompts (Prompt 4 & 5)
+  // Reserved & Compare pipeline state
   transformationHistory: Transformation[];
   reconciliationResults: ReconciliationRun[];
+  compareRuns: CompareRun[];
+  activeCompareRunId: string | null;
+  reviewAnnotationsByRunId: Record<string, Record<string, ReviewAnnotation>>;
   leftDatasetId: DatasetId | null;
   rightDatasetId: DatasetId | null;
   activeRun: ReconciliationRun | null;
@@ -177,7 +228,7 @@ export interface WorkbenchState {
   removeDataset: (id: DatasetId) => void;
   setColumnProfile: (profile: ColumnProfile) => void;
 
-  // Cleaning pipeline actions
+  // Cleaning pipeline actions (committed through CoreExecutor + Ledger)
   applyCleaningStep: (
     datasetId: DatasetId,
     input: {
@@ -206,6 +257,38 @@ export interface WorkbenchState {
 
   loadSampleData: () => { invoices: ColumnarDataset; bankExport: ColumnarDataset };
   clearWorkspace: () => void;
+  clearLocalActivityLog: () => void;
+
+  // Compare operations executed cleanly via CoreExecutor -> Ledger
+  runCompareOperation: (
+    params: {
+      leftDatasetId: DatasetId;
+      rightDatasetId: DatasetId;
+      leftDataset: ColumnarDataset;
+      rightDataset: ColumnarDataset;
+      leftRowOriginIndices?: number[];
+      rightRowOriginIndices?: number[];
+      config: ReconciliationConfig;
+    },
+    onProgress?: (progress: { stage: string; percent: number; detail: string }) => void,
+  ) => Promise<CompareRun>;
+  cancelCompareOperation: () => void;
+  recordCompareRun: (run: CompareRun) => void;
+  setActiveCompareRunId: (id: string | null) => void;
+  setReviewAnnotation: (
+    runId: string,
+    resultId: string,
+    annotation: ReviewAnnotation,
+  ) => void;
+
+  /** Traces any row index inside a DatasetVersion back to source file(s) & line number(s). */
+  traceDatasetRow: (datasetId: DatasetId, rowIndex: number) => ReturnType<CoreExecutor['versions']['traceRow']> | null;
+  /** Exports an XLSX/CSV Artifact via registered CoreExecutor operation. */
+  exportArtifactViaPlatform: (params: {
+    operationId: 'export.xlsx' | 'export.csv';
+    datasetId?: DatasetId;
+    config: Record<string, unknown>;
+  }) => Promise<{ filename: string; bytes: Uint8Array; mimeType: string; sha256: string }>;
 
   // Backward-compatible setters from foundation shell
   setLeftDataset: (id: DatasetId | null) => void;
@@ -215,12 +298,87 @@ export interface WorkbenchState {
 
 const initialPrefs = readUiPreferences();
 
+function syncCleaningPipelineWorkerPayload(
+  original: ColumnarDataset,
+  steps: CleaningTransformation[],
+  pointer: number,
+): Promise<DerivedDatasetResult> {
+  return workerManager.runCleaningPipeline({
+    originalDataset: original,
+    steps,
+    pointer,
+  });
+}
+
+function registerRootDatasetInExecutor(ds: ColumnarDataset): {
+  version: DatasetVersion;
+  runId: string;
+} {
+  const versionId = defaultIdGenerator.next('ver');
+  const rootVer = columnarDatasetToDatasetVersion({
+    dataset: ds,
+    versionId,
+    label: ds.meta.sheetName
+      ? `${ds.meta.sourceFilename} (${ds.meta.sheetName})`
+      : ds.meta.sourceFilename,
+    parentIds: [],
+    rootVersionId: versionId,
+    operationRunId: null,
+    lineage: {
+      kind: 'root',
+      origin: {
+        filename: ds.meta.sourceFilename,
+        format: ds.meta.format,
+        sheetName: ds.meta.sheetName,
+        headerRowIndex: 0,
+        byteSize: ds.meta.provenance.byteSize,
+        lastModifiedAt: ds.meta.provenance.lastModifiedAt,
+        delimiter: ds.meta.provenance.delimiter,
+        encoding: ds.meta.provenance.encoding,
+        importedVia: ds.meta.provenance.importedVia,
+      },
+    },
+    createdAt: ds.meta.createdAt,
+  });
+  activeExecutor.versions.put(rootVer);
+  const runId = defaultIdGenerator.next('run');
+  const committed = activeExecutor.ledger.append({
+    id: runId,
+    operationId: 'ingest.file',
+    operationVersion: '1.0.0',
+    timestamp: ds.meta.createdAt,
+    durationMs: 1,
+    inputVersionIds: {},
+    outputVersionIds: { dataset: rootVer.id },
+    config: { importedVia: ds.meta.provenance.importedVia, format: ds.meta.format },
+    configSummary: { format: ds.meta.format },
+    summary: `Loaded ${rootVer.label} (${ds.rowCount.toLocaleString()} rows)`,
+    stats: { rows: ds.rowCount, columns: ds.meta.columns.length },
+  });
+  appendLocalRunLog({
+    runId: committed.id,
+    operationId: committed.operationId,
+    title: 'Import spreadsheet',
+    timestamp: committed.timestamp,
+    durationMs: committed.durationMs,
+    inputRows: ds.rowCount,
+    outputRows: ds.rowCount,
+  });
+  return { version: rootVer, runId: committed.id };
+}
+
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   workspaceName: 'Untitled Workspace',
-  activeNav: 'import',
+  activeNav: 'home',
   uiMode: initialPrefs.uiMode ?? 'guided',
   railCollapsed: initialPrefs.railCollapsed ?? false,
   commandPaletteOpen: false,
+
+  ledgerTick: 0,
+  rootVersionIdByDatasetId: {} as Record<DatasetId, string>,
+  activeVersionIdByDatasetId: {} as Record<DatasetId, string>,
+  reconciliationOutputVersionsByRunId: {},
+  runLog: loadLocalRunLog(),
 
   datasets: {} as Record<DatasetId, ColumnarDataset>,
   datasetOrder: [],
@@ -238,6 +396,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   transformationHistory: [],
   reconciliationResults: [],
+  compareRuns: [],
+  activeCompareRunId: null,
+  reviewAnnotationsByRunId: {},
   leftDatasetId: null,
   rightDatasetId: null,
   activeRun: null,
@@ -317,6 +478,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       }
       const nextDatasets = { ...state.datasets };
       const nextOrder = [...state.datasetOrder];
+      const nextRootMap = { ...state.rootVersionIdByDatasetId };
+      const nextActiveMap = { ...state.activeVersionIdByDatasetId };
 
       for (const ds of newDatasets) {
         const id = ds.meta.id;
@@ -324,6 +487,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         if (!nextOrder.includes(id)) {
           nextOrder.push(id);
         }
+        const { version } = registerRootDatasetInExecutor(ds);
+        nextRootMap[id] = version.id;
+        nextActiveMap[id] = version.id;
       }
 
       const firstNew = newDatasets[0]!;
@@ -334,6 +500,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       return {
         datasets: nextDatasets,
         datasetOrder: nextOrder,
+        rootVersionIdByDatasetId: nextRootMap,
+        activeVersionIdByDatasetId: nextActiveMap,
+        runLog: loadLocalRunLog(),
+        ledgerTick: state.ledgerTick + newDatasets.length,
         activeDatasetId: firstNew.meta.id,
         selectedColumnId: firstNew.columnOrder[0] ?? null,
         leftDatasetId: leftId,
@@ -348,6 +518,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       delete nextDatasets[id];
       const nextCleaning = { ...state.cleaningByDatasetId };
       delete nextCleaning[id];
+      const nextRootMap = { ...state.rootVersionIdByDatasetId };
+      delete nextRootMap[id];
+      const nextActiveMap = { ...state.activeVersionIdByDatasetId };
+      delete nextActiveMap[id];
       const nextOrder = state.datasetOrder.filter((dId) => dId !== id);
       const nextProfiles: Record<string, ColumnProfile> = {};
       for (const [k, v] of Object.entries(state.profilesByKey)) {
@@ -366,6 +540,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       return {
         datasets: nextDatasets,
         cleaningByDatasetId: nextCleaning,
+        rootVersionIdByDatasetId: nextRootMap,
+        activeVersionIdByDatasetId: nextActiveMap,
         datasetOrder: nextOrder,
         activeDatasetId: nextActive,
         selectedColumnId: nextSelected,
@@ -391,6 +567,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     }
     const existing = get().cleaningByDatasetId[datasetId] ?? createEmptyCleaningState();
     const truncatedSteps = existing.steps.slice(0, existing.pointer + 1);
+    const truncatedVerIds = (existing.versionIdsByStepIndex ?? []).slice(0, existing.pointer + 1);
+    const truncatedRunIds = (existing.runIdsByStepIndex ?? []).slice(0, existing.pointer + 1);
+
+    const parentVersionId =
+      existing.pointer >= 0
+        ? truncatedVerIds[existing.pointer] ?? get().rootVersionIdByDatasetId[datasetId]
+        : get().rootVersionIdByDatasetId[datasetId];
+    const parentRunId =
+      existing.pointer >= 0 ? truncatedRunIds[existing.pointer] ?? undefined : undefined;
+
     const newStep: CleaningTransformation = {
       id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       operationType: input.operationType,
@@ -418,11 +604,41 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       },
     }));
 
-    const result = await workerManager.runCleaningPipeline({
-      originalDataset: original,
-      steps: nextSteps,
-      pointer: nextPointer,
-    });
+    // Commit through CoreExecutor -> OperationRegistry -> Ledger when version is registered
+    let committedVersionId: string | undefined;
+    let committedRunId: string | undefined;
+    if (parentVersionId && activeExecutor.versions.has(parentVersionId)) {
+      const opId = cleaningTypeToOperationId(input.operationType);
+      const res = await activeExecutor.run({
+        operationId: opId,
+        inputs: { dataset: parentVersionId },
+        config: {
+          targetColumnIds: input.targetColumnIds,
+          ...input.config,
+        },
+        parentRunId,
+      });
+      const outVer = res.outputs.versions?.['dataset'];
+      committedVersionId = outVer?.id;
+      committedRunId = res.run.id;
+
+      const inputRows = activeExecutor.versions.get(parentVersionId)?.rowCount ?? original.rowCount;
+      appendLocalRunLog({
+        runId: res.run.id,
+        operationId: opId,
+        title: defaultRegistry.require(opId).title,
+        timestamp: res.run.timestamp,
+        durationMs: res.run.durationMs,
+        inputRows,
+        outputRows: outVer?.rowCount ?? inputRows,
+      });
+    }
+
+    const result = await syncCleaningPipelineWorkerPayload(
+      original,
+      nextSteps,
+      nextPointer,
+    );
 
     const latest = get().cleaningByDatasetId[datasetId];
     if (!latest || latest.pointer !== nextPointer) {
@@ -431,6 +647,11 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
     const suggestions = await workerManager.suggestCleaningFixes(result.dataset);
     set((state) => ({
+      ledgerTick: state.ledgerTick + 1,
+      runLog: loadLocalRunLog(),
+      activeVersionIdByDatasetId: committedVersionId
+        ? { ...state.activeVersionIdByDatasetId, [datasetId]: committedVersionId }
+        : state.activeVersionIdByDatasetId,
       cleaningByDatasetId: {
         ...state.cleaningByDatasetId,
         [datasetId]: {
@@ -439,6 +660,12 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           suggestions,
           computing: false,
           flashTrigger: Date.now(),
+          versionIdsByStepIndex: committedVersionId
+            ? [...truncatedVerIds, committedVersionId]
+            : truncatedVerIds,
+          runIdsByStepIndex: committedRunId
+            ? [...truncatedRunIds, committedRunId]
+            : truncatedRunIds,
         },
       },
       transformationHistory: nextSteps.slice(0, nextPointer + 1).map((s) => ({
@@ -478,11 +705,48 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       },
     }));
 
-    const result = await workerManager.runCleaningPipeline({
-      originalDataset: original,
-      steps: nextSteps,
-      pointer: nextPointer,
-    });
+    // Commit each step through CoreExecutor cleanly so Ledger has full lineage
+    const verIds = [...(existing.versionIdsByStepIndex ?? []).slice(0, existing.pointer + 1)];
+    const runIds = [...(existing.runIdsByStepIndex ?? []).slice(0, existing.pointer + 1)];
+    let curVerId =
+      existing.pointer >= 0
+        ? verIds[existing.pointer] ?? get().rootVersionIdByDatasetId[datasetId]
+        : get().rootVersionIdByDatasetId[datasetId];
+    let curRunId = existing.pointer >= 0 ? runIds[existing.pointer] : undefined;
+
+    for (const s of stepsToAdd) {
+      if (curVerId && activeExecutor.versions.has(curVerId)) {
+        const opId = cleaningTypeToOperationId(s.operationType);
+        const res = await activeExecutor.run({
+          operationId: opId,
+          inputs: { dataset: curVerId },
+          config: { targetColumnIds: s.targetColumnIds, ...s.config },
+          parentRunId: curRunId,
+        });
+        const outVer = res.outputs.versions?.['dataset'];
+        if (outVer) {
+          verIds.push(outVer.id);
+          runIds.push(res.run.id);
+          appendLocalRunLog({
+            runId: res.run.id,
+            operationId: opId,
+            title: defaultRegistry.require(opId).title,
+            timestamp: res.run.timestamp,
+            durationMs: res.run.durationMs,
+            inputRows: activeExecutor.versions.get(curVerId)?.rowCount ?? original.rowCount,
+            outputRows: outVer.rowCount,
+          });
+          curVerId = outVer.id;
+          curRunId = res.run.id;
+        }
+      }
+    }
+
+    const result = await syncCleaningPipelineWorkerPayload(
+      original,
+      nextSteps,
+      nextPointer,
+    );
 
     const nextStepsUpdated = nextSteps.map((s) => ({
       ...s,
@@ -491,6 +755,11 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
     const suggestions = await workerManager.suggestCleaningFixes(result.dataset);
     set((state) => ({
+      ledgerTick: state.ledgerTick + stepsToAdd.length,
+      runLog: loadLocalRunLog(),
+      activeVersionIdByDatasetId: curVerId
+        ? { ...state.activeVersionIdByDatasetId, [datasetId]: curVerId }
+        : state.activeVersionIdByDatasetId,
       cleaningByDatasetId: {
         ...state.cleaningByDatasetId,
         [datasetId]: {
@@ -501,6 +770,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           suggestions,
           computing: false,
           flashTrigger: Date.now(),
+          versionIdsByStepIndex: verIds,
+          runIdsByStepIndex: runIds,
         },
       },
     }));
@@ -529,7 +800,21 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       return;
     }
     const clamped = Math.max(-1, Math.min(cur.steps.length - 1, pointer));
+    const targetVerId =
+      clamped >= 0
+        ? cur.versionIdsByStepIndex?.[clamped] ?? get().rootVersionIdByDatasetId[datasetId]
+        : get().rootVersionIdByDatasetId[datasetId];
+    const targetRunId = clamped >= 0 ? cur.runIdsByStepIndex?.[clamped] ?? null : null;
+
+    if (targetRunId && activeExecutor.ledger.getRun(targetRunId)) {
+      activeExecutor.ledger.checkout(targetRunId);
+    }
+
     set((state) => ({
+      ledgerTick: state.ledgerTick + 1,
+      activeVersionIdByDatasetId: targetVerId
+        ? { ...state.activeVersionIdByDatasetId, [datasetId]: targetVerId }
+        : state.activeVersionIdByDatasetId,
       cleaningByDatasetId: {
         ...state.cleaningByDatasetId,
         [datasetId]: {
@@ -541,11 +826,11 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       },
     }));
 
-    const result = await workerManager.runCleaningPipeline({
-      originalDataset: original,
-      steps: cur.steps,
-      pointer: clamped,
-    });
+    const result = await syncCleaningPipelineWorkerPayload(
+      original,
+      cur.steps,
+      clamped,
+    );
 
     const suggestions = await workerManager.suggestCleaningFixes(result.dataset);
     set((state) => ({
@@ -567,8 +852,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     if (!original) {
       return;
     }
+    const rootVerId = get().rootVersionIdByDatasetId[datasetId];
     const suggestions = await workerManager.suggestCleaningFixes(original);
     set((state) => ({
+      ledgerTick: state.ledgerTick + 1,
+      activeVersionIdByDatasetId: rootVerId
+        ? { ...state.activeVersionIdByDatasetId, [datasetId]: rootVerId }
+        : state.activeVersionIdByDatasetId,
       cleaningByDatasetId: {
         ...state.cleaningByDatasetId,
         [datasetId]: {
@@ -579,6 +869,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           computing: false,
           showOriginal: false,
           flashTrigger: 0,
+          versionIdsByStepIndex: [],
+          runIdsByStepIndex: [],
         },
       },
       transformationHistory: [],
@@ -645,8 +937,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     return { invoices, bankExport };
   },
 
-  clearWorkspace: () =>
+  clearWorkspace: () => {
+    activeExecutor = createPlatformExecutor();
     set({
+      ledgerTick: get().ledgerTick + 1,
+      rootVersionIdByDatasetId: {} as Record<DatasetId, string>,
+      activeVersionIdByDatasetId: {} as Record<DatasetId, string>,
+      reconciliationOutputVersionsByRunId: {},
       datasets: {} as Record<DatasetId, ColumnarDataset>,
       cleaningByDatasetId: {} as Record<DatasetId, DatasetCleaningState>,
       datasetOrder: [],
@@ -659,13 +956,230 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       importError: null,
       transformationHistory: [],
       reconciliationResults: [],
+      compareRuns: [],
+      activeCompareRunId: null,
+      reviewAnnotationsByRunId: {},
       leftDatasetId: null,
       rightDatasetId: null,
       activeRun: null,
-      activeNav: 'import',
-    }),
+      activeNav: 'home',
+    });
+  },
+
+  clearLocalActivityLog: () => {
+    clearLocalRunLog();
+    set({ runLog: [] });
+  },
+
+  runCompareOperation: async (params, onProgress) => {
+    compareAbortController?.abort();
+    const ctrl = new AbortController();
+    compareAbortController = ctrl;
+
+    let leftVerId = get().activeVersionIdByDatasetId[params.leftDatasetId];
+    let rightVerId = get().activeVersionIdByDatasetId[params.rightDatasetId];
+
+    // Guarantee both sides are registered in activeExecutor.versions (e.g. if synthetic cleaning dataset created)
+    if (!leftVerId || !activeExecutor.versions.has(leftVerId)) {
+      const parentId = get().rootVersionIdByDatasetId[params.leftDatasetId];
+      const ver = columnarDatasetToDatasetVersion({
+        dataset: params.leftDataset,
+        versionId: defaultIdGenerator.next('ver'),
+        label: params.leftDataset.meta.sourceFilename,
+        parentIds: parentId ? [parentId] : [],
+        rootVersionId: parentId,
+        lineage: parentId
+          ? createIdentityLineage(parentId)
+          : {
+              kind: 'root',
+              origin: {
+                filename: params.leftDataset.meta.sourceFilename,
+                format: params.leftDataset.meta.format,
+                sheetName: params.leftDataset.meta.sheetName,
+                headerRowIndex: 0,
+                byteSize: params.leftDataset.meta.provenance.byteSize,
+                importedVia: params.leftDataset.meta.provenance.importedVia,
+              },
+            },
+      });
+      activeExecutor.versions.put(ver);
+      leftVerId = ver.id;
+    }
+
+    if (!rightVerId || !activeExecutor.versions.has(rightVerId)) {
+      const parentId = get().rootVersionIdByDatasetId[params.rightDatasetId];
+      const ver = columnarDatasetToDatasetVersion({
+        dataset: params.rightDataset,
+        versionId: defaultIdGenerator.next('ver'),
+        label: params.rightDataset.meta.sourceFilename,
+        parentIds: parentId ? [parentId] : [],
+        rootVersionId: parentId,
+        lineage: parentId
+          ? createIdentityLineage(parentId)
+          : {
+              kind: 'root',
+              origin: {
+                filename: params.rightDataset.meta.sourceFilename,
+                format: params.rightDataset.meta.format,
+                sheetName: params.rightDataset.meta.sheetName,
+                headerRowIndex: 0,
+                byteSize: params.rightDataset.meta.provenance.byteSize,
+                importedVia: params.rightDataset.meta.provenance.importedVia,
+              },
+            },
+      });
+      activeExecutor.versions.put(ver);
+      rightVerId = ver.id;
+    }
+
+    try {
+      const res = await activeExecutor.run(
+        {
+          operationId: 'reconcile.match',
+          inputs: { left: leftVerId, right: rightVerId },
+          config: {
+            config: params.config,
+            leftRowOriginIndices: params.leftRowOriginIndices,
+            rightRowOriginIndices: params.rightRowOriginIndices,
+          },
+        },
+        {
+          signal: ctrl.signal,
+          onProgress: (ev) => {
+            onProgress?.({
+              stage: ev.stage,
+              percent: ev.percent,
+              detail: ev.detail ?? `${ev.processed.toLocaleString()} records processed`,
+            });
+          },
+        },
+      );
+
+      const completedRun = res.outputs.report as CompareRun;
+      const verIds: Record<string, string> = {};
+      if (res.outputs.versions) {
+        for (const [k, v] of Object.entries(res.outputs.versions)) {
+          verIds[k] = v.id;
+        }
+      }
+
+      appendLocalRunLog({
+        runId: res.run.id,
+        operationId: 'reconcile.match',
+        title: 'Compare datasets',
+        timestamp: res.run.timestamp,
+        durationMs: res.run.durationMs,
+        inputRows:
+          completedRun.summary.left.totalInputRows +
+          completedRun.summary.right.totalInputRows,
+        outputRows: completedRun.results.length,
+      });
+
+      set((state) => ({
+        ledgerTick: state.ledgerTick + 1,
+        runLog: loadLocalRunLog(),
+        reconciliationOutputVersionsByRunId: {
+          ...state.reconciliationOutputVersionsByRunId,
+          [completedRun.id]: verIds,
+        },
+        compareRuns: [completedRun, ...state.compareRuns],
+        activeCompareRunId: completedRun.id,
+        reviewAnnotationsByRunId: {
+          ...state.reviewAnnotationsByRunId,
+          [completedRun.id]: state.reviewAnnotationsByRunId[completedRun.id] ?? {},
+        },
+      }));
+
+      return completedRun;
+    } finally {
+      if (compareAbortController === ctrl) {
+        compareAbortController = null;
+      }
+    }
+  },
+
+  cancelCompareOperation: () => {
+    compareAbortController?.abort();
+    compareAbortController = null;
+  },
+
+  recordCompareRun: (run) => {
+    appendLocalRunLog({
+      runId: run.id,
+      operationId: 'reconcile.match',
+      title: 'Compare datasets',
+      timestamp: run.completedAt,
+      durationMs: run.durationMs,
+      inputRows: run.summary.left.totalInputRows + run.summary.right.totalInputRows,
+      outputRows: run.results.length,
+    });
+    set((state) => ({
+      runLog: loadLocalRunLog(),
+      compareRuns: [run, ...state.compareRuns],
+      activeCompareRunId: run.id,
+      reviewAnnotationsByRunId: {
+        ...state.reviewAnnotationsByRunId,
+        [run.id]: state.reviewAnnotationsByRunId[run.id] ?? {},
+      },
+    }));
+  },
+
+  setActiveCompareRunId: (id) => set({ activeCompareRunId: id }),
+
+  setReviewAnnotation: (runId, resultId, annotation) =>
+    set((state) => ({
+      reviewAnnotationsByRunId: {
+        ...state.reviewAnnotationsByRunId,
+        [runId]: {
+          ...(state.reviewAnnotationsByRunId[runId] ?? {}),
+          [resultId]: annotation,
+        },
+      },
+    })),
+
+  traceDatasetRow: (datasetId, rowIndex) => {
+    const versionId = get().activeVersionIdByDatasetId[datasetId];
+    if (!versionId || !activeExecutor.versions.has(versionId)) {
+      return null;
+    }
+    return activeExecutor.versions.traceRow(versionId, rowIndex);
+  },
+
+  exportArtifactViaPlatform: async ({ operationId, datasetId, config }) => {
+    const versionId = datasetId ? get().activeVersionIdByDatasetId[datasetId] : undefined;
+    const res = await activeExecutor.run({
+      operationId,
+      inputs: versionId ? { dataset: versionId } : {},
+      config,
+    });
+    const art = res.outputs.artifacts?.[0];
+    if (!art) {
+      throw new Error('Export operation did not produce an artifact.');
+    }
+    appendLocalRunLog({
+      runId: res.run.id,
+      operationId,
+      title: defaultRegistry.require(operationId).title,
+      timestamp: res.run.timestamp,
+      durationMs: res.run.durationMs,
+      inputRows: versionId ? activeExecutor.versions.get(versionId)?.rowCount ?? 0 : 0,
+      outputRows: 0,
+    });
+    set((state) => ({
+      ledgerTick: state.ledgerTick + 1,
+      runLog: loadLocalRunLog(),
+    }));
+    return {
+      filename: art.name,
+      bytes: art.bytes,
+      mimeType: art.mimeType,
+      sha256: art.sha256,
+    };
+  },
 
   setLeftDataset: (id) => set({ leftDatasetId: id }),
   setRightDataset: (id) => set({ rightDatasetId: id }),
   resetSession: () => get().clearWorkspace(),
 }));
+
+export type { PrepareStepExecutionReport };

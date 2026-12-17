@@ -1,10 +1,10 @@
 # ALVEIL Dependencies
 
-All application stack dependencies are pinned to exact versions in `package.json`, verified against npm registry metadata and installed packages.
+All application stack dependencies are tracked in `package.json`, verified against installed packages in `node_modules`.
 
 ## Runtime Dependencies
 
-| Package | Pinned Version | Licence | Maintenance / Security Status (Verified) | Purpose |
+| Package | Version | Licence | Maintenance / Security Status | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
 | `react` | `19.3.1` | MIT | Actively maintained (Meta / React core) | UI component runtime |
 | `react-dom` | `19.3.1` | MIT | Actively maintained (Meta / React core) | Browser DOM renderer |
@@ -16,18 +16,24 @@ All application stack dependencies are pinned to exact versions in `package.json
 | `@supabase/supabase-js` | `2.120.1` | MIT | Actively maintained | Optional magic-link auth, waitlist, and recipe sync |
 | `papaparse` | `5.7.2` | MIT | Actively maintained (`>= 5.7.1` resolves `CVE-2026-127056`) | Off-thread chunked CSV/TSV parsing with raw string fidelity |
 | `@tanstack/react-virtual` | `3.15.3` | MIT | Actively maintained | Virtualized row scrolling in Data Explorer (smooth at 100k rows) |
-| `fflate` | `0.8.4` | MIT | Actively maintained (resolves `CVE-2026-45820`, `CVE-2026-142183`) | Lightweight compression utility used in local XLSX test fixtures |
-| `xlsx` | `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (`0.20.3`) | Apache-2.0 | Official SheetJS CE `0.20.3` (replaces vulnerable `0.18.5` npm release; `exceljs` avoided due to unpatched prototype pollution advisories) | Bundled offline XLSX parser preserving cached values, formatted text, and formulas |
+| `fflate` | `0.8.4` | MIT | Actively maintained (resolves `CVE-2026-45820`, `CVE-2026-142183`) | Lightweight compression & OOXML post-processing utility (frozen headers, styles, text `@` format) |
+| `xlsx` | `0.20.3` (SheetJS CE) | Apache-2.0 | Official SheetJS CE `0.20.3` | Bundled offline XLSX parser & writer preserving cached values, formatted text, and formulas |
+| `zod` | `^4.6.7` | MIT | Actively maintained | Schema validation & 4-part `PlatformError` config guards in `OperationRegistry` |
+| `decimal.js` | `^10.6.0` | MIT | Actively maintained | Exact arbitrary-precision base-10 arithmetic inside pure ES2022 `src/core` |
 
 ## Development & Test Toolchain
 
-| Package | Pinned Version | Licence | Maintenance Status | Purpose |
+| Package | Version | Licence | Maintenance Status | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| `vite` | `8.4.4` | MIT | Actively maintained | ESM dev server, module worker bundler, and Rollup/Rolldown build |
+| `vite` | `8.4.4` | MIT | Actively maintained | ESM dev server, module worker bundler, and production build |
 | `tailwindcss` | `4.3.5` | MIT | Actively maintained | Utility-first CSS bound to `tokens.css` variables |
 | `@tailwindcss/vite` | `4.3.5` | MIT | Actively maintained | Vite integration for Tailwind CSS |
-| `typescript` | `7.0.2` | Apache-2.0 | Actively maintained | Strict static type checking (`"strict": true`) |
-| `vitest` | `5.1.2` | MIT | Actively maintained | Unit test runner for CSV/XLSX parsers, ZIP guard, headers, and profiler |
+| `typescript` | `7.0.2` | Apache-2.0 | Actively maintained | Strict static type checking (`tsconfig.json` & `tsconfig.core.json`) |
+| `eslint` | `^10.17.0` | MIT | Actively maintained | Static import & global boundary enforcement (`src/core/**`) |
+| `vitest` | `5.1.2` | MIT | Actively maintained | Unit & property test runner for core platform, engines, and reports |
+| `fast-check` | `5.0.1` | MIT | Actively maintained | Property-based testing for reconciliation invariants & permutation invariance |
+| `@playwright/test` | `^1.66.0` | Apache-2.0 | Actively maintained | Browser end-to-end test suite (`e2e/compare.spec.ts`, `e2e/obsidian.spec.ts`) |
+| `@axe-core/playwright` | `^4.14.1` | MPL-2.0 | Actively maintained | Automated WCAG accessibility audit integration for Playwright |
 | `@types/papaparse` | `5.5.3` | MIT | Actively maintained | TypeScript definitions for PapaParse |
 
-*Note: Template environment dependencies (`express`, `dotenv`, `@google/genai`, `tsx`, `@vitejs/plugin-react`, `@types/*`) are retained from the workspace baseline; ALVEIL executes all spreadsheet processing strictly in the browser.*
+*Note: Workspace template baseline packages (`express`, `dotenv`, `@google/genai`, `tsx`, `@vitejs/plugin-react`, `@types/*`) are retained; ALVEIL executes all spreadsheet processing strictly inside the browser.*
