@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "./design/tokens.css";
+@import "./design/typography.css";
+
+@theme {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-mist: var(--mist);
+  --color-slate: var(--slate);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-muted: var(--ink-muted);
+  --color-graphite: var(--graphite);
+  --color-graphite-2: var(--graphite-2);
+  --color-lime: var(--lime);
+  --color-lime-deep: var(--lime-deep);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --radius-hero: var(--radius-hero);
+  --radius-card-lg: var(--radius-card-lg);
+  --radius-card: var(--radius-card);
+  --radius-control: var(--radius-control);
+  --radius-pill: var(--radius-pill);
+
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  html {
+    background-color: var(--paper);
+    color: var(--text);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--paper);
+    color: var(--text);
+    overflow-x: clip;
+  }
+
+  /* Consistent accessible focus ring: ink on light surfaces, lime on dark surfaces */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  [data-surface='dark'] :focus-visible,
+  [data-surface='dark']:focus-visible {
+    outline: 2px solid var(--lime);
+    outline-offset: 2px;
+  }
+}
+
+/* Horizontal table/scroller wrapper with visible right-edge fade cue */
+.scroll-fade-x {
+  position: relative;
+  min-width: 0;
+}
+
+.scroll-fade-x-inner {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroll-fade-x::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  background: linear-gradient(to left, var(--fade-edge, var(--white)), transparent);
+}
+
+@media (min-width: 1024px) {
+  .scroll-fade-x--mobile-only::after {
+    display: none;
+  }
+}
+
+/* Marquee pure-CSS animation */
+@keyframes alveil-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.alveil-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: alveil-marquee var(--marquee-duration, 32s) linear infinite;
+}
+
+.alveil-marquee:hover .alveil-marquee-track,
+.alveil-marquee:focus-within .alveil-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alveil-marquee-track {
+    animation: none;
+  }
+}

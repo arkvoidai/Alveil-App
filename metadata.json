@@ -1,0 +1,6 @@
+{
+  "name": "ALVEIL",
+  "description": "Privacy-first Business Data Operations Workbench by Arkvoid. Import, clean, reconcile, validate, merge, and export business spreadsheets locally in your browser.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

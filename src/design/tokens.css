@@ -1,0 +1,236 @@
+/* ==========================================================================
+   ALVEIL MONO — Design Tokens
+   Single source of truth for all colors, surfaces, radii, elevation, and z-index.
+   Zero hex values may appear outside this file.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Core Brand & Neutral Tokens */
+  --paper: #F7F7F1;
+  --white: #FFFFFF;
+  --mist: #C9D0D6;
+  --slate: #6F7780;
+  --ink: #0A0A0A;
+  --lime: #C7FF2E;
+
+  /* Light Mode Surfaces & Ink Hierarchy */
+  --paper-2: #EFEFE7;
+  --line: #E2E2D9;
+  --line-strong: #CDD1D4;
+  --text: #0A0A0A;
+  --text-2: #3B4046;
+  --text-3: #6F7780;
+
+  /* Dark Surface & App Shell Tokens */
+  --graphite: #121212;
+  --graphite-2: #1A1A1A;
+  --line-dark: rgba(247, 247, 241, 0.12);
+  --line-dark-strong: rgba(247, 247, 241, 0.24);
+  --text-on-dark: #F7F7F1;
+  --text-on-dark-2: #A7AEB5;
+  --text-on-dark-3: #6F7780;
+
+  /* Lime Discipline Helpers (<= 3% of screen) */
+  --lime-soft: rgba(199, 255, 46, 0.14);
+  --lime-deep: #3E5F00;
+
+  /* Semantic Surface Aliases */
+  --canvas: var(--paper);
+  --surface: var(--white);
+  --surface-2: var(--paper-2);
+  --surface-sunken: var(--paper-2);
+  --ink-2: var(--text-2);
+  --ink-3: var(--text-3);
+  --ink-muted: var(--slate);
+  --on-ink: var(--paper);
+  --row-hover: rgba(10, 10, 10, 0.03);
+
+  /* Data-State Tokens (Light) */
+  --cat-match-bg: #E6F7B8;
+  --cat-match-ink: #2F4A00;
+
+  --cat-differs-bg: #FFE9B8;
+  --cat-differs-ink: #7A4B00;
+
+  --cat-only-a-bg: #FFD9D2;
+  --cat-only-a-ink: #9B2C17;
+
+  --cat-only-b-bg: #D6E6F5;
+  --cat-only-b-ink: #1D4E7A;
+
+  --cat-duplicate-bg: #E3DDF5;
+  --cat-duplicate-ink: #4B3A9A;
+
+  --cat-ambiguous-bg: #E4E6E9;
+  --cat-ambiguous-ink: #3F454C;
+
+  --cat-missing-key-bg: #D9DCDF;
+  --cat-missing-key-ink: #4A5057;
+
+  /* Data-State Dark Alpha Variants (14%) */
+  --cat-match-dark-bg: rgba(199, 255, 46, 0.14);
+  --cat-differs-dark-bg: rgba(255, 204, 102, 0.14);
+  --cat-only-a-dark-bg: rgba(255, 130, 108, 0.14);
+  --cat-only-b-dark-bg: rgba(120, 178, 232, 0.14);
+  --cat-duplicate-dark-bg: rgba(169, 152, 240, 0.14);
+  --cat-ambiguous-dark-bg: rgba(201, 208, 214, 0.14);
+  --cat-missing-key-dark-bg: rgba(167, 174, 181, 0.14);
+
+  /* Hatch line density */
+  --hatch-alpha: 14%;
+
+  /* Nav & Overlay Surfaces (Near-opaque to eliminate text smear) */
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --nav-blur: 24px;
+  --glass-bg: rgba(255, 255, 255, 0.92);
+  --glass-border: var(--line);
+  --glass-blur: 24px;
+  --scrim: rgba(10, 10, 10, 0.42);
+
+  /* Subtle Monochrome Interactive Surface */
+  --spotlight-surface: rgba(10, 10, 10, 0.02);
+  --spotlight-border: rgba(10, 10, 10, 0.18);
+
+  /* Continuous Radii Scale */
+  --radius-hero: 32px;
+  --radius-card-lg: 24px;
+  --radius-card: 24px;
+  --radius-card-md: 20px;
+  --radius-control: 16px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-1:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 1px 2px rgba(10, 10, 10, 0.04);
+  --shadow-2:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 1px 2px rgba(10, 10, 10, 0.04),
+    0 12px 28px -14px rgba(10, 10, 10, 0.12);
+  --shadow-3:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 1px 2px rgba(10, 10, 10, 0.04),
+    0 14px 32px -14px rgba(10, 10, 10, 0.14),
+    0 36px 64px -28px rgba(10, 10, 10, 0.18);
+  --shadow-primary:
+    0 1px 0 rgba(255, 255, 255, 0.14) inset,
+    0 1px 2px rgba(10, 10, 10, 0.12);
+  --shadow-dark: 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+
+  /* Z-Index Governance */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-nav: 50;
+  --z-overlay: 80;
+  --z-modal: 90;
+  --z-toast: 100;
+
+  /* Motion timings (mirrored in motion.ts) */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Future dark theme override slot */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: var(--ink);
+  --surface: var(--graphite);
+  --surface-2: var(--graphite-2);
+  --surface-sunken: var(--graphite-2);
+  --text: var(--text-on-dark);
+  --text-2: var(--text-on-dark-2);
+  --text-3: var(--text-on-dark-3);
+  --ink-2: var(--text-on-dark-2);
+  --ink-3: var(--text-on-dark-3);
+  --ink-muted: var(--text-on-dark-3);
+  --line: var(--line-dark);
+  --line-strong: var(--line-dark-strong);
+  --glass-bg: rgba(18, 18, 18, 0.92);
+  --glass-border: var(--line-dark);
+  --scrim: rgba(0, 0, 0, 0.65);
+}
+
+/* Accessible 45deg 1px Hatch Patterns (Colour + Pattern) */
+.hatch-match {
+  background-color: var(--cat-match-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, var(--cat-match-ink) var(--hatch-alpha), transparent) 5px,
+    color-mix(in srgb, var(--cat-match-ink) var(--hatch-alpha), transparent) 6px
+  );
+}
+
+.hatch-differs {
+  background-color: var(--cat-differs-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, var(--cat-differs-ink) var(--hatch-alpha), transparent) 5px,
+    color-mix(in srgb, var(--cat-differs-ink) var(--hatch-alpha), transparent) 6px
+  );
+}
+
+.hatch-only-a {
+  background-color: var(--cat-only-a-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, var(--cat-only-a-ink) var(--hatch-alpha), transparent) 5px,
+    color-mix(in srgb, var(--cat-only-a-ink) var(--hatch-alpha), transparent) 6px
+  );
+}
+
+.hatch-only-b {
+  background-color: var(--cat-only-b-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, var(--cat-only-b-ink) var(--hatch-alpha), transparent) 5px,
+    color-mix(in srgb, var(--cat-only-b-ink) var(--hatch-alpha), transparent) 6px
+  );
+}
+
+.hatch-duplicate {
+  background-color: var(--cat-duplicate-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, var(--cat-duplicate-ink) var(--hatch-alpha), transparent) 5px,
+    color-mix(in srgb, var(--cat-duplicate-ink) var(--hatch-alpha), transparent) 6px
+  );
+}
+
+.hatch-ambiguous {
+  background-color: var(--cat-ambiguous-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, var(--cat-ambiguous-ink) 18%, transparent) 5px,
+    color-mix(in srgb, var(--cat-ambiguous-ink) 18%, transparent) 6px
+  );
+}
+
+.hatch-missing-key {
+  background-color: var(--cat-missing-key-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 5px,
+    color-mix(in srgb, var(--cat-missing-key-ink) var(--hatch-alpha), transparent) 5px,
+    color-mix(in srgb, var(--cat-missing-key-ink) var(--hatch-alpha), transparent) 6px
+  );
+}
+
+/* Warm light architectural paper surface */
+.paper-canvas {
+  background-color: var(--paper);
+}
