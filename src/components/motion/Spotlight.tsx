@@ -5,12 +5,16 @@ export interface SpotlightProps {
   children: ReactNode;
   className?: string;
   radiusPx?: number;
+  variant?: 'neutral' | 'lime-border';
+  hoverLift?: boolean;
 }
 
 export function Spotlight({
   children,
   className = '',
   radiusPx = 280,
+  variant = 'neutral',
+  hoverLift = false,
 }: SpotlightProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -62,12 +66,17 @@ export function Spotlight({
     }
   };
 
+  const borderToken =
+    variant === 'lime-border'
+      ? 'var(--spotlight-lime-border)'
+      : 'var(--spotlight-border)';
+
   return (
     <div
       ref={containerRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className={`group relative ${className}`}
+      className={`group relative ${hoverLift ? 'hover-lift-2' : ''} ${className}`}
       style={
         active
           ? ({
@@ -80,23 +89,22 @@ export function Spotlight({
     >
       {active && (
         <>
-          {/* Surface highlight */}
+          {variant === 'neutral' && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+              style={{
+                background:
+                  'radial-gradient(var(--spotlight-r) circle at var(--mx) var(--my), var(--spotlight-surface), transparent 72%)',
+              }}
+            />
+          )}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-            style={{
-              background:
-                'radial-gradient(var(--spotlight-r) circle at var(--mx) var(--my), var(--spotlight-surface), transparent 72%)',
-            }}
-          />
-          {/* Border hairline highlight */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+            className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] opacity-0 transition-opacity duration-200 group-hover:opacity-100"
             style={{
               padding: '1px',
-              background:
-                'radial-gradient(calc(var(--spotlight-r) * 0.85) circle at var(--mx) var(--my), var(--spotlight-border), transparent 70%)',
+              background: `radial-gradient(calc(var(--spotlight-r) * 0.85) circle at var(--mx) var(--my), ${borderToken}, transparent 70%)`,
               WebkitMask:
                 'linear-gradient(var(--surface) 0 0) content-box, linear-gradient(var(--surface) 0 0)',
               WebkitMaskComposite: 'xor',
@@ -105,7 +113,7 @@ export function Spotlight({
           />
         </>
       )}
-      <div className="relative">{children}</div>
+      <div className="relative h-full">{children}</div>
     </div>
   );
 }

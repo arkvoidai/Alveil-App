@@ -1,204 +1,168 @@
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, FileSpreadsheet, ServerOff, ShieldCheck } from 'lucide-react';
-import { SITE } from '../../config/site';
-import { Reveal } from '../motion/Reveal';
-import { Card } from '../ui/Card';
+import { motion, useInView } from 'motion/react';
+import { ArrowRight, Globe, Laptop, ShieldCheck, X } from 'lucide-react';
+import { usePrefersReducedMotion } from '../../design/motion';
+
+function FlowDotConnector({
+  active,
+  reducedMotion,
+}: {
+  active: boolean;
+  reducedMotion: boolean;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="relative flex h-8 w-px items-center justify-center md:h-px md:w-12 lg:w-16"
+    >
+      <div className="h-full w-[2px] bg-[var(--line-dark-strong)] md:h-[2px] md:w-full" />
+      {!reducedMotion && active && (
+        <motion.span
+          className="absolute h-2 w-2 rounded-full bg-[var(--lime)] hidden md:block"
+          animate={{ x: [-20, 20], opacity: [0, 1, 0] }}
+          transition={{ duration: 1.8, repeat: Infinity, ease: 'linear' }}
+        />
+      )}
+    </div>
+  );
+}
+
+const PRIVACY_COLUMNS = [
+  {
+    title: 'What stays on your device',
+    body: 'Your CSV and Excel files, row values, column headers, comparison output, and exported audit reports stay inside your browser tab.',
+  },
+  {
+    title: 'What you can choose to save',
+    body: 'If you sign in later, only reusable schema recipes and preference settings sync — never your spreadsheet rows or customer figures.',
+  },
+  {
+    title: 'What we never collect',
+    body: 'Zero uploaded spreadsheet content, zero third-party ad pixels, and zero silent harvesting of your financial or operational records.',
+  },
+] as const;
 
 export function PrivacySection() {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inView = useInView(sectionRef, { amount: 0.2 });
+  const reducedMotion = usePrefersReducedMotion();
+
   return (
     <section
       id="privacy"
-      className="py-[clamp(80px,12vw,180px)] scroll-mt-24"
+      ref={sectionRef}
+      data-theme="dark"
+      data-surface="dark"
+      className="px-4 py-20 sm:px-6 sm:py-28"
     >
-      <div className="mx-auto max-w-[1240px] px-5 sm:px-6">
-        <Reveal>
-          <p className="text-label-subtle">Privacy</p>
-          <h2 className="mt-3 max-w-[18ch] text-h2 text-[var(--ink)]">
-            Your files never leave this tab.
-          </h2>
-          <p className="mt-3 max-w-[54ch] text-[16px] leading-relaxed text-[var(--text-2)]">
-            ALVEIL executes inside isolated browser Web Workers. There is no
-            spreadsheet upload endpoint, no background training pipeline, and no
-            hidden copy of your ledger on our servers.
-          </p>
-        </Reveal>
+      <div className="mx-auto max-w-[1240px]">
+        <h2 className="text-display-l max-w-[18ch] text-[var(--text-on-dark)]">
+          Your files never leave your device.
+        </h2>
 
-        {/* Browser-boundary diagram */}
-        <Reveal delayMs={80}>
-          <Card radius="lg" elevation={2} padding="lg" className="mt-10">
-            <div className="grid items-center gap-6 lg:grid-cols-12">
-              {/* Browser window frame */}
-              <div className="min-w-0 lg:col-span-8 rounded-[var(--radius-card)] border-2 border-dashed border-[var(--line-strong)] bg-[var(--paper-2)] p-4 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--line-strong)]" aria-hidden="true" />
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--line-strong)]" aria-hidden="true" />
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--line-strong)]" aria-hidden="true" />
-                    <span className="ml-2 truncate font-mono text-[12px] text-[var(--text-3)]">
-                      alveil.arkvoid.com · Local Browser Tab
-                    </span>
-                  </div>
-                  <span className="font-mono text-[12px] text-[var(--cat-match-ink)] shrink-0">
-                    Isolated RAM
-                  </span>
+        {/* Privacy boundary diagram */}
+        <div className="mt-12 flex flex-col items-stretch gap-6 lg:flex-row lg:items-center">
+          {/* Dashed Your Device boundary */}
+          <div className="flex-1 rounded-[var(--radius-card-lg)] border border-dashed border-[var(--line-dark-strong)] bg-[var(--graphite)] p-5 sm:p-7">
+            <div className="flex items-center gap-2 font-mono text-[12px] text-[var(--text-on-dark-2)]">
+              <Laptop className="h-4 w-4 text-[var(--lime)]" aria-hidden="true" />
+              <span>Your device</span>
+            </div>
+
+            <div className="mt-5 flex flex-col items-center gap-3 md:flex-row md:justify-between">
+              <div className="w-full rounded-[16px] border border-[var(--line-dark)] bg-[var(--graphite-2)] px-4 py-4 text-center md:w-auto md:flex-1">
+                <div className="text-[14px] font-semibold text-[var(--text-on-dark)]">
+                  Your file
                 </div>
-
-                <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                  <div className="min-w-0 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--white)] p-4">
-                    <FileSpreadsheet className="h-5 w-5 text-[var(--ink)]" aria-hidden="true" />
-                    <p className="mt-2.5 text-[14px] font-medium text-[var(--ink)]">
-                      Source file
-                    </p>
-                    <p className="mt-0.5 font-mono text-[12px] text-[var(--text-3)]">
-                      CSV / XLSX bytes
-                    </p>
-                  </div>
-
-                  <div className="min-w-0 rounded-[var(--radius-control)] border border-[var(--ink)] bg-[var(--ink)] p-4 text-[var(--text-on-dark)]">
-                    <ShieldCheck className="h-5 w-5 text-[var(--lime)]" aria-hidden="true" />
-                    <p className="mt-2.5 text-[14px] font-medium text-[var(--text-on-dark)]">
-                      ALVEIL engine
-                    </p>
-                    <p className="mt-0.5 font-mono text-[12px] text-[var(--text-on-dark-2)]">
-                      Web Worker thread
-                    </p>
-                  </div>
-
-                  <div className="min-w-0 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--white)] p-4">
-                    <FileSpreadsheet className="h-5 w-5 text-[var(--cat-match-ink)]" aria-hidden="true" />
-                    <p className="mt-2.5 text-[14px] font-medium text-[var(--ink)]">
-                      Exported report
-                    </p>
-                    <p className="mt-0.5 font-mono text-[12px] text-[var(--text-3)]">
-                      Saved to disk
-                    </p>
-                  </div>
+                <div className="mt-1 font-mono text-[12px] text-[var(--text-on-dark-3)]">
+                  CSV or XLSX
                 </div>
               </div>
 
-              {/* Crossed-out boundary + external server */}
-              <div className="min-w-0 flex flex-col items-center justify-center gap-4 lg:col-span-4">
-                <div className="flex items-center gap-3 text-[var(--cat-only-a-ink)]">
-                  <svg
-                    width="64"
-                    height="24"
-                    viewBox="0 0 64 24"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <line
-                      x1="4"
-                      y1="12"
-                      x2="58"
-                      y2="12"
-                      stroke="var(--line-strong)"
-                      strokeWidth="2"
-                      strokeDasharray="4 4"
-                    />
-                    <line
-                      x1="24"
-                      y1="4"
-                      x2="40"
-                      y2="20"
-                      stroke="var(--cat-only-a-ink)"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1="40"
-                      y1="4"
-                      x2="24"
-                      y2="20"
-                      stroke="var(--cat-only-a-ink)"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  <span className="text-[14px] font-medium">
-                    No file transfer
-                  </span>
-                </div>
+              <FlowDotConnector active={inView} reducedMotion={reducedMotion} />
 
-                <div className="w-full max-w-[260px] rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--paper-2)] p-4 text-center">
-                  <ServerOff
-                    className="mx-auto h-5 w-5 text-[var(--text-3)]"
+              <div className="w-full rounded-[16px] border border-[var(--lime)]/45 bg-[var(--ink)] px-4 py-4 text-center md:w-auto md:flex-[1.3]">
+                <div className="inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold text-[var(--text-on-dark)]">
+                  <ShieldCheck
+                    className="h-4 w-4 text-[var(--lime)]"
                     aria-hidden="true"
                   />
-                  <p className="mt-2 text-[14px] font-medium text-[var(--ink)]">
-                    Remote servers
-                  </p>
-                  <p className="mt-1 text-[14px] text-[var(--text-2)]">
-                    Never receive spreadsheet rows or cell values.
-                  </p>
+                  <span>Alveil running in your browser</span>
+                </div>
+                <div className="mt-1 font-mono text-[12px] text-[var(--lime)]">
+                  Local Web Worker
+                </div>
+              </div>
+
+              <FlowDotConnector active={inView} reducedMotion={reducedMotion} />
+
+              <div className="w-full rounded-[16px] border border-[var(--line-dark)] bg-[var(--graphite-2)] px-4 py-4 text-center md:w-auto md:flex-1">
+                <div className="text-[14px] font-semibold text-[var(--text-on-dark)]">
+                  Your report
+                </div>
+                <div className="mt-1 font-mono text-[12px] text-[var(--text-on-dark-3)]">
+                  Exported locally
                 </div>
               </div>
             </div>
-          </Card>
-        </Reveal>
+          </div>
 
-        {/* Three honest columns */}
-        <div className="mt-8 grid gap-5 md:grid-cols-3">
-          <Reveal delayMs={40} className="min-w-0">
-            <Card radius="md" elevation={1} padding="md" className="h-full">
-              <p className="text-label-subtle">Stays in your browser</p>
-              <h3 className="mt-2 text-[18px] font-medium text-[var(--ink)]">
-                What stays local
-              </h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-[var(--text-2)]">
-                Uploaded CSV and XLSX bytes, parsed tables, cleaning steps,
-                validation issues, comparison matches, and exported
-                workbooks stay strictly inside browser memory.
-              </p>
-            </Card>
-          </Reveal>
+          {/* Air-gap connector + Outside Internet node */}
+          <div className="flex flex-col items-center gap-3 lg:flex-row">
+            <div className="flex flex-col items-center gap-1.5 lg:flex-row">
+              <div
+                aria-hidden="true"
+                className="h-8 w-px border-l border-dashed border-[var(--line-dark-strong)] lg:h-px lg:w-12 lg:border-l-0 lg:border-t"
+              />
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--line-dark-strong)] bg-[var(--graphite)] text-[var(--text-on-dark)]">
+                <X className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="font-mono text-[12px] text-[var(--text-on-dark-2)] whitespace-nowrap">
+                Nothing is sent
+              </span>
+            </div>
 
-          <Reveal delayMs={100} className="min-w-0">
-            <Card radius="md" elevation={1} padding="md" className="h-full">
-              <p className="text-label-subtle">Optional &amp; deletable</p>
-              <h3 className="mt-2 text-[18px] font-medium text-[var(--ink)]">
-                What is stored if you choose to
-              </h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-[var(--text-2)]">
-                Waitlist emails, magic-link accounts, and saved rule JSON
-                configurations (column rules only). Clear local state by closing
-                the tab, or request account deletion anytime at{' '}
-                <a
-                  href={`mailto:${SITE.email}`}
-                  className="text-[var(--ink)] underline decoration-[var(--line-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
-                >
-                  {SITE.email}
-                </a>
-                .
-              </p>
-            </Card>
-          </Reveal>
-
-          <Reveal delayMs={160} className="min-w-0">
-            <Card radius="md" elevation={1} padding="md" className="h-full">
-              <p className="text-label-subtle">Hard boundary</p>
-              <h3 className="mt-2 text-[18px] font-medium text-[var(--ink)]">
-                What we never collect
-              </h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-[var(--text-2)]">
-                Cell values, file contents, invoice totals, customer rosters, or
-                exported reports. Client-side guards reject any saved step payload
-                that resembles row data.
-              </p>
-            </Card>
-          </Reveal>
+            <div className="flex w-full items-center justify-center gap-3 rounded-[var(--radius-card-lg)] border border-[var(--line-dark)] bg-[var(--graphite)] px-6 py-5 text-center lg:w-auto lg:flex-col">
+              <Globe
+                className="h-5 w-5 text-[var(--text-on-dark-3)]"
+                aria-hidden="true"
+              />
+              <div>
+                <div className="text-[14px] font-medium text-[var(--text-on-dark-2)]">
+                  Internet
+                </div>
+                <div className="font-mono text-[11px] text-[var(--text-on-dark-3)]">
+                  Zero file uploads
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <Reveal delayMs={180}>
-          <div className="mt-7">
-            <Link
-              to="/security"
-              className="inline-flex min-h-[44px] items-center gap-2 text-[15px] font-medium text-[var(--ink)] underline decoration-[var(--line-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
-            >
-              <span>Read the security overview</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-        </Reveal>
+        {/* Three explanatory columns */}
+        <div className="mt-12 grid grid-cols-1 gap-8 border-t border-[var(--line-dark)] pt-10 md:grid-cols-3">
+          {PRIVACY_COLUMNS.map((col) => (
+            <div key={col.title} className="min-w-0">
+              <h3 className="text-h3 text-[var(--text-on-dark)]">
+                {col.title}
+              </h3>
+              <p className="mt-2.5 text-[15px] leading-relaxed text-[var(--text-on-dark-2)] wrap-anywhere">
+                {col.body}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-8">
+          <Link
+            to="/security"
+            className="inline-flex min-h-[44px] items-center gap-2 text-[15px] font-medium text-[var(--lime)] underline-offset-4 hover:underline"
+          >
+            <span>Read the security overview</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </section>
   );

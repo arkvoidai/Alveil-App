@@ -83,15 +83,18 @@
 
   /* Nav & Overlay Surfaces (Near-opaque to eliminate text smear) */
   --nav-bg: rgba(255, 255, 255, 0.92);
+  --nav-bg-dark: rgba(10, 10, 10, 0.88);
   --nav-blur: 24px;
   --glass-bg: rgba(255, 255, 255, 0.92);
   --glass-border: var(--line);
   --glass-blur: 24px;
   --scrim: rgba(10, 10, 10, 0.42);
+  --grid-line-dark: rgba(247, 247, 241, 0.06);
 
-  /* Subtle Monochrome Interactive Surface */
+  /* Subtle Monochrome & Lime Interactive Surfaces */
   --spotlight-surface: rgba(10, 10, 10, 0.02);
   --spotlight-border: rgba(10, 10, 10, 0.18);
+  --spotlight-lime-border: rgba(199, 255, 46, 0.18);
 
   /* Continuous Radii Scale */
   --radius-hero: 32px;
@@ -227,6 +230,73 @@
     transparent 5px,
     color-mix(in srgb, var(--cat-missing-key-ink) var(--hatch-alpha), transparent) 5px,
     color-mix(in srgb, var(--cat-missing-key-ink) var(--hatch-alpha), transparent) 6px
+  );
+}
+
+/* Dark-Surface Hatch Patterns (14% alpha fill + subtle 45deg stripe) */
+.hatch-dark-match {
+  background-color: var(--cat-match-dark-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 6px,
+    rgba(199, 255, 46, 0.08) 6px,
+    rgba(199, 255, 46, 0.08) 7px
+  );
+}
+
+.hatch-dark-differs {
+  background-color: var(--cat-differs-dark-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 6px,
+    rgba(255, 204, 102, 0.08) 6px,
+    rgba(255, 204, 102, 0.08) 7px
+  );
+}
+
+.hatch-dark-only-a {
+  background-color: var(--cat-only-a-dark-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 6px,
+    rgba(255, 130, 108, 0.08) 6px,
+    rgba(255, 130, 108, 0.08) 7px
+  );
+}
+
+.hatch-dark-only-b {
+  background-color: var(--cat-only-b-dark-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 6px,
+    rgba(120, 178, 232, 0.08) 6px,
+    rgba(120, 178, 232, 0.08) 7px
+  );
+}
+
+.hatch-dark-duplicate {
+  background-color: var(--cat-duplicate-dark-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 6px,
+    rgba(169, 152, 240, 0.08) 6px,
+    rgba(169, 152, 240, 0.08) 7px
+  );
+}
+
+.hatch-dark-missing-key {
+  background-color: var(--cat-missing-key-dark-bg);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 6px,
+    rgba(167, 174, 181, 0.08) 6px,
+    rgba(167, 174, 181, 0.08) 7px
   );
 }
 

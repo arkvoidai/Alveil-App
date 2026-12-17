@@ -1,311 +1,343 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { motion, useInView } from 'motion/react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
-  EASE_IN_OUT,
-  SPRING_SNAPPY,
-  usePrefersReducedMotion,
-} from '../../design/motion';
+  useCallback,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Marquee } from '../motion/Marquee';
-import { Reveal } from '../motion/Reveal';
-import { IconButton } from '../ui/IconButton';
+import { usePrefersReducedMotion } from '../../design/motion';
 
-interface UseCaseItem {
+type CardPalette = 'paper' | 'white' | 'mist' | 'slate' | 'lime';
+
+interface UseCaseCard {
   id: string;
+  tag: string;
   title: string;
   description: string;
-  accentVar: string;
+  palette: CardPalette;
 }
 
-const USE_CASES: UseCaseItem[] = [
+const USE_CASES: UseCaseCard[] = [
   {
-    id: 'invoices',
-    title: 'Invoices vs payments',
+    id: 'bank-invoice',
+    tag: 'Finance',
+    title: 'Bank & invoice match',
     description:
-      'Match issued invoices against bank or payment exports. Surface short-pays, duplicates, and missing settlements without manual lookups.',
-    accentVar: 'var(--cat-match-ink)',
+      'Match paid invoices against monthly bank exports to isolate partial payments and missing transfers.',
+    palette: 'paper',
   },
   {
-    id: 'crm',
-    title: 'CRM export clean-up',
+    id: 'vendor-payout',
+    tag: 'Operations',
+    title: 'Vendor & payout check',
     description:
-      'Standardise company names, trim erratic spacing, and isolate duplicate accounts before importing back into your CRM.',
-    accentVar: 'var(--cat-only-b-ink)',
+      'Check marketplace settlement CSVs against internal order sheets before closing the books.',
+    palette: 'white',
   },
   {
-    id: 'price-lists',
-    title: 'Supplier price list changes',
+    id: 'warehouse-stock',
+    tag: 'Inventory',
+    title: 'Stock & warehouse count',
     description:
-      'Compare last quarter’s SKU catalog against a vendor’s new sheet. Spot price increases, discontinued items, and unit shifts immediately.',
-    accentVar: 'var(--cat-differs-ink)',
+      'Compare cycle count sheets with ERP stock balances while preserving leading-zero SKUs.',
+    palette: 'mist',
   },
   {
-    id: 'inventory',
-    title: 'Inventory count vs system',
+    id: 'payroll-audit',
+    tag: 'People Ops',
+    title: 'Payroll & timesheet audit',
     description:
-      'Compare physical warehouse cycle counts against stock balances while preserving leading-zero SKUs and bin codes.',
-    accentVar: 'var(--ink)',
+      'Verify approved hours against payroll run exports before salaries go out.',
+    palette: 'slate',
   },
   {
-    id: 'payroll',
-    title: 'HR roster vs payroll',
+    id: 'crm-billing',
+    tag: 'Revenue Ops',
+    title: 'CRM & billing sync',
     description:
-      'Verify employee IDs, active statuses, and pay columns across HR exports and payroll runs before disbursement.',
-    accentVar: 'var(--cat-duplicate-ink)',
+      'Surface active subscriptions in billing that dropped out of your CRM account export.',
+    palette: 'lime',
   },
   {
-    id: 'procurement',
-    title: 'Procurement vs purchase orders',
+    id: 'price-updates',
+    tag: 'Procurement',
+    title: 'Price list updates',
     description:
-      'Compare approved purchase orders with received vendor bills so quantity mismatches and unapproved lines are caught early.',
-    accentVar: 'var(--cat-only-a-ink)',
+      'Spot every supplier rate increase and discontinued item between quarterly price sheets.',
+    palette: 'paper',
   },
 ];
 
-const OUTCOME_PHRASES = [
-  'Find what is missing',
+const PALETTE_CLASSES: Record<
+  CardPalette,
+  { card: string; tag: string; body: string }
+> = {
+  paper: {
+    card: 'bg-[var(--paper)] text-[var(--ink)]',
+    tag: 'bg-[var(--paper-2)] text-[var(--text-2)] border border-[var(--line)]',
+    body: 'text-[var(--text-2)]',
+  },
+  white: {
+    card: 'bg-[var(--white)] text-[var(--ink)]',
+    tag: 'bg-[var(--paper-2)] text-[var(--text-2)] border border-[var(--line)]',
+    body: 'text-[var(--text-2)]',
+  },
+  mist: {
+    card: 'bg-[var(--mist)] text-[var(--ink)]',
+    tag: 'bg-[var(--white)]/70 text-[var(--ink)]',
+    body: 'text-[var(--ink)]',
+  },
+  slate: {
+    card: 'bg-[var(--slate)] text-[var(--white)]',
+    tag: 'bg-[var(--ink)]/25 text-[var(--white)]',
+    body: 'text-[var(--white)]',
+  },
+  lime: {
+    card: 'bg-[var(--lime)] text-[var(--ink)]',
+    tag: 'bg-[var(--ink)] text-[var(--lime)]',
+    body: 'text-[var(--ink)]',
+  },
+};
+
+const REVERSE_CHIPS = [
+  "Find what's missing",
   'Spot what changed',
   'Remove duplicates safely',
-  'Standardise dates',
+  'Fix messy dates',
   'Combine reports',
-  'Export with audit trail',
-];
-
-function UseCaseScene({
-  index,
-  animateLoop,
-  accentVar,
-}: {
-  index: number;
-  animateLoop: boolean;
-  accentVar: string;
-}) {
-  return (
-    <div className="flex min-h-[80px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--paper-2)] px-4">
-      <svg
-        viewBox="0 0 220 56"
-        className="h-12 w-full max-w-[220px]"
-        aria-hidden="true"
-      >
-        <rect
-          x="12"
-          y="12"
-          width="74"
-          height="32"
-          rx="8"
-          fill="var(--white)"
-          stroke="var(--line-strong)"
-        />
-        <rect
-          x="134"
-          y="12"
-          width="74"
-          height="32"
-          rx="8"
-          fill="var(--white)"
-          stroke={accentVar}
-          strokeOpacity="0.5"
-        />
-        <motion.line
-          x1="92"
-          y1="28"
-          x2="128"
-          y2="28"
-          stroke={accentVar}
-          strokeWidth="2"
-          strokeDasharray="4 4"
-          animate={animateLoop ? { opacity: [0.35, 1, 0.35] } : { opacity: 0.85 }}
-          transition={{
-            duration: 2.6 + index * 0.15,
-            repeat: animateLoop ? Infinity : 0,
-            ease: EASE_IN_OUT,
-          }}
-        />
-        <circle cx="49" cy="28" r="5" fill="var(--slate)" />
-        <circle cx="171" cy="28" r="5" fill={accentVar} />
-      </svg>
-    </div>
-  );
-}
+  'Export with proof',
+] as const;
 
 export function UseCasesSection() {
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const inView = useInView(trackRef, { amount: 0.2 });
-  const reducedMotion = usePrefersReducedMotion();
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    isDown: boolean;
+    startX: number;
+    scrollLeft: number;
+    moved: boolean;
+  }>({ isDown: false, startX: 0, scrollLeft: 0, moved: false });
+
   const [activeIndex, setActiveIndex] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
 
-  const scrollToCard = (index: number) => {
-    const clamped = Math.max(0, Math.min(USE_CASES.length - 1, index));
-    setActiveIndex(clamped);
-    const track = trackRef.current;
-    if (!track) {
+  const updateActiveFromScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) {
       return;
     }
-    const card = track.children[clamped] as HTMLElement | undefined;
-    if (card) {
-      card.scrollIntoView({
-        behavior: reducedMotion ? 'auto' : 'smooth',
-        inline: 'start',
-        block: 'nearest',
-      });
-    }
-  };
-
-  const handleScroll = () => {
-    const track = trackRef.current;
-    if (!track) {
+    const cardEls = Array.from(
+      el.querySelectorAll<HTMLElement>('[data-usecase-card]'),
+    );
+    if (cardEls.length === 0) {
       return;
     }
-    const children = Array.from(track.children) as HTMLElement[];
-    const trackLeft = track.getBoundingClientRect().left;
+    const containerLeft = el.getBoundingClientRect().left;
     let closestIdx = 0;
-    let bestDist = Infinity;
-    children.forEach((child, idx) => {
-      const dist = Math.abs(child.getBoundingClientRect().left - trackLeft);
-      if (dist < bestDist) {
-        bestDist = dist;
+    let minDistance = Infinity;
+    cardEls.forEach((card, idx) => {
+      const dist = Math.abs(card.getBoundingClientRect().left - containerLeft - 16);
+      if (dist < minDistance) {
+        minDistance = dist;
         closestIdx = idx;
       }
     });
     setActiveIndex(closestIdx);
+  }, []);
+
+  const scrollToIndex = (index: number) => {
+    const el = scrollerRef.current;
+    if (!el) {
+      return;
+    }
+    const clamped = Math.max(0, Math.min(USE_CASES.length - 1, index));
+    const cardEls = el.querySelectorAll<HTMLElement>('[data-usecase-card]');
+    const target = cardEls[clamped];
+    if (target) {
+      el.scrollTo({
+        left: target.offsetLeft - el.offsetLeft,
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      });
+      setActiveIndex(clamped);
+    }
+  };
+
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || !scrollerRef.current) {
+      return;
+    }
+    dragStateRef.current = {
+      isDown: true,
+      startX: e.clientX,
+      scrollLeft: scrollerRef.current.scrollLeft,
+      moved: false,
+    };
+    setDragging(true);
+    scrollerRef.current.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.isDown || !scrollerRef.current) {
+      return;
+    }
+    const dx = e.clientX - dragStateRef.current.startX;
+    if (Math.abs(dx) > 4) {
+      dragStateRef.current.moved = true;
+    }
+    scrollerRef.current.scrollLeft = dragStateRef.current.scrollLeft - dx;
+  };
+
+  const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.isDown || !scrollerRef.current) {
+      return;
+    }
+    dragStateRef.current.isDown = false;
+    setDragging(false);
+    if (scrollerRef.current.hasPointerCapture(e.pointerId)) {
+      scrollerRef.current.releasePointerCapture(e.pointerId);
+    }
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      scrollToCard(activeIndex + 1);
+      scrollToIndex(activeIndex + 1);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      scrollToCard(activeIndex - 1);
+      scrollToIndex(activeIndex - 1);
     }
   };
 
+  const progressRatio = (activeIndex + 1) / USE_CASES.length;
+
   return (
     <section
-      id="use-cases"
-      className="py-[clamp(80px,12vw,180px)] scroll-mt-24 overflow-hidden"
+      data-theme="dark"
+      data-surface="dark"
+      className="py-20 sm:py-28"
     >
-      <div className="mx-auto max-w-[1240px] px-5 sm:px-6">
-        <Reveal>
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-label-subtle">Use cases</p>
-              <h2 className="mt-3 max-w-[20ch] text-h2 text-[var(--ink)]">
-                Built for every recurring export pair.
-              </h2>
-            </div>
+      <div className="mx-auto flex max-w-[1240px] flex-col gap-6 px-4 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+        <h2 className="text-h2 max-w-[20ch] text-[var(--text-on-dark)]">
+          Made for the exports you wrestle with every month.
+        </h2>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <IconButton
-                aria-label="Previous use case"
-                variant="secondary"
-                shape="pill"
-                size="md"
-                disabled={activeIndex === 0}
-                onClick={() => scrollToCard(activeIndex - 1)}
-                icon={<ChevronLeft className="h-4 w-4" />}
-              />
-              <IconButton
-                aria-label="Next use case"
-                variant="secondary"
-                shape="pill"
-                size="md"
-                disabled={activeIndex === USE_CASES.length - 1}
-                onClick={() => scrollToCard(activeIndex + 1)}
-                icon={<ChevronRight className="h-4 w-4" />}
-              />
-            </div>
-          </div>
-        </Reveal>
-
-        {/* Carousel with responsive cards & right edge fade */}
-        <div
-          className="relative mt-10"
-          onKeyDown={handleKeyDown}
-          tabIndex={0}
-          aria-label="Use cases carousel"
-          role="region"
-        >
-          <div
-            ref={trackRef}
-            onScroll={handleScroll}
-            className="flex snap-x snap-mandatory gap-5 overflow-x-auto pb-4 pr-10 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        <div className="flex items-center gap-3 self-start sm:self-end">
+          <button
+            type="button"
+            aria-label="Previous use case card"
+            onClick={() => scrollToIndex(activeIndex - 1)}
+            disabled={activeIndex === 0}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line-dark)] bg-[var(--graphite)] text-[var(--text-on-dark)] transition-colors hover:border-[var(--line-dark-strong)] hover:bg-[var(--graphite-2)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
           >
-            {USE_CASES.map((item, idx) => {
-              const isActive = idx === activeIndex;
-              return (
-                <article
-                  key={item.id}
-                  onClick={() => scrollToCard(idx)}
-                  className={[
-                    'min-w-0 w-[86%] sm:w-[calc(50%-10px)] lg:w-[calc(33.333%-14px)] shrink-0 snap-start rounded-[var(--radius-card-lg)] border bg-[var(--white)] p-6 shadow-[var(--shadow-1)] cursor-pointer transition-colors',
-                    isActive
-                      ? 'border-[var(--ink)]'
-                      : 'border-[var(--line)] hover:border-[var(--line-strong)]',
-                  ].join(' ')}
-                >
-                  <UseCaseScene
-                    index={idx}
-                    animateLoop={inView && !reducedMotion}
-                    accentVar={item.accentVar}
-                  />
-                  <h3 className="mt-5 text-h3 text-[var(--ink)]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-[15px] leading-relaxed text-[var(--text-2)]">
-                    {item.description}
-                  </p>
-                </article>
-              );
-            })}
-          </div>
-
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[var(--paper)] to-transparent"
-          />
-
-          {/* Sliding progress dash indicator */}
-          <div className="mt-4 flex items-center gap-1">
-            {USE_CASES.map((item, idx) => {
-              const active = idx === activeIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={`Show ${item.title}`}
-                  onClick={() => scrollToCard(idx)}
-                  className="relative flex min-h-[44px] min-w-[28px] items-center px-1 cursor-pointer"
-                >
-                  <span className="relative block h-1.5 w-6 overflow-hidden rounded-full bg-[var(--line-strong)]">
-                    {active && (
-                      <motion.span
-                        layoutId="usecase-progress-dash"
-                        transition={reducedMotion ? { duration: 0 } : SPRING_SNAPPY}
-                        className="absolute inset-0 rounded-full bg-[var(--ink)]"
-                      />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next use case card"
+            onClick={() => scrollToIndex(activeIndex + 1)}
+            disabled={activeIndex === USE_CASES.length - 1}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line-dark)] bg-[var(--graphite)] text-[var(--text-on-dark)] transition-colors hover:border-[var(--line-dark-strong)] hover:bg-[var(--graphite-2)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronRight className="h-5 w-5" aria-hidden="true" />
+          </button>
         </div>
       </div>
 
-      {/* Opposite-direction outcome phrases marquee */}
-      <div className="mt-14 border-y border-[var(--line)] bg-[var(--paper-2)] py-4 [&_.alveil-marquee-track]:[animation-direction:reverse]">
-        <Marquee durationSec={48} gapClassName="gap-5 pr-5">
-          {OUTCOME_PHRASES.map((phrase) => (
-            <span
-              key={phrase}
-              className="inline-flex items-center gap-3 text-[15px] font-medium text-[var(--text-2)] whitespace-nowrap"
+      {/* Horizontal snap slider aligned with container left edge; right side peeks next card */}
+      <div
+        ref={scrollerRef}
+        tabIndex={0}
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Monthly reconciliation use cases"
+        onScroll={updateActiveFromScroll}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onKeyDown={handleKeyDown}
+        className={[
+          'mt-10 flex snap-x snap-mandatory gap-[14px] overflow-x-auto pb-4 outline-none select-none',
+          '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          'px-4 sm:px-6 lg:px-[max(24px,calc((100vw-1240px)/2+24px))]',
+          dragging ? 'cursor-grabbing' : 'cursor-grab',
+        ].join(' ')}
+      >
+        {USE_CASES.map((item, idx) => {
+          const isActive = idx === activeIndex;
+          const palette = PALETTE_CLASSES[item.palette];
+          return (
+            <article
+              key={item.id}
+              data-usecase-card
+              onClick={() => {
+                if (!dragStateRef.current.moved) {
+                  scrollToIndex(idx);
+                }
+              }}
+              className={[
+                'flex min-h-[320px] w-[78vw] max-w-[356px] shrink-0 snap-start flex-col justify-between rounded-[var(--radius-hero)] p-7 transition-[transform,opacity] duration-300',
+                palette.card,
+                isActive
+                  ? 'scale-100 opacity-100'
+                  : 'scale-[0.95] opacity-70 hover:opacity-90',
+              ].join(' ')}
             >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[var(--lime)] ring-1 ring-[var(--ink)]/30"
-              />
-              <span>{phrase}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={[
+                    'inline-flex rounded-[var(--radius-pill)] px-3 py-1 text-[12px] font-medium',
+                    palette.tag,
+                  ].join(' ')}
+                >
+                  {item.tag}
+                </span>
+              </div>
+
+              <div className="mt-10 min-w-0">
+                <h3 className="font-display text-[24px] font-semibold leading-[1.15] tracking-tight wrap-anywhere">
+                  {item.title}
+                </h3>
+                <p
+                  className={[
+                    'mt-3 text-[15px] leading-relaxed wrap-anywhere',
+                    palette.body,
+                  ].join(' ')}
+                >
+                  {item.description}
+                </p>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Sliding progress bar */}
+      <div className="mx-auto mt-4 max-w-[1240px] px-4 sm:px-6">
+        <div className="h-[2px] w-full overflow-hidden rounded-full bg-[var(--line-dark)]">
+          <div
+            style={{ transform: `scaleX(${progressRatio})` }}
+            className="h-full w-full origin-left bg-[var(--lime)] transition-transform duration-300"
+          />
+        </div>
+      </div>
+
+      {/* Opposite-direction secondary marquee */}
+      <div className="mx-auto mt-14 max-w-[1240px] px-4 sm:px-6">
+        <Marquee
+          reverse
+          durationSec={36}
+          edgeFade
+          gapClassName="gap-3.5 pr-3.5"
+        >
+          {REVERSE_CHIPS.map((label) => (
+            <span
+              key={label}
+              className="inline-flex min-h-[42px] items-center rounded-[var(--radius-pill)] border border-[var(--line-dark)] bg-[var(--graphite)] px-4 py-2 text-[14px] font-medium text-[var(--text-on-dark-2)] whitespace-nowrap"
+            >
+              {label}
             </span>
           ))}
         </Marquee>

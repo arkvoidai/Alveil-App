@@ -104,6 +104,15 @@
   }
 }
 
+@keyframes alveil-marquee-reverse {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .alveil-marquee-track {
   display: flex;
   width: max-content;
@@ -111,13 +120,49 @@
   animation: alveil-marquee var(--marquee-duration, 32s) linear infinite;
 }
 
+.alveil-marquee[data-reverse='true'] .alveil-marquee-track {
+  animation-name: alveil-marquee-reverse;
+}
+
+.alveil-marquee[data-paused='true'] .alveil-marquee-track,
 .alveil-marquee:hover .alveil-marquee-track,
 .alveil-marquee:focus-within .alveil-marquee-track {
   animation-play-state: paused;
 }
 
+.alveil-marquee--fade {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 7%,
+    black 93%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 7%,
+    black 93%,
+    transparent
+  );
+}
+
+/* Hover lift strictly on devices supporting hover + fine pointer */
+.hover-lift-2 {
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift-2:hover {
+    transform: translateY(-2px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .alveil-marquee-track {
     animation: none;
+  }
+  .hover-lift-2:hover {
+    transform: none;
   }
 }
