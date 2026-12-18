@@ -7,8 +7,9 @@ import { PlatformError } from '../model/types';
 export type OperationCategory =
   | 'ingest'
   | 'prepare'
-  | 'reconcile'
+  | 'transform'
   | 'combine'
+  | 'reconcile'
   | 'check'
   | 'export'
   | 'profile';
@@ -67,14 +68,28 @@ export interface ExecProgressEvent {
   readonly detail?: string;
 }
 
+export interface CoreEntitlementLimits {
+  readonly planId: 'free' | 'pro' | 'team';
+  readonly maxRowsPerOperation: number | null;
+  readonly maxFilesPerRun: number | null;
+  readonly features?: Readonly<Record<string, boolean>>;
+}
+
 export interface ExecContext {
   readonly runId: string;
   readonly signal?: CoreAbortSignal;
   readonly idGen: IdGenerator;
   readonly memoryCeilingBytes: number;
+  readonly entitlements?: CoreEntitlementLimits;
   emitProgress(event: ExecProgressEvent): void;
   assertNotAborted(): void;
   assertMemoryBudget(estimatedBytes: number, subject?: string): void;
+  assertEntitlements(params: {
+    operationId: string;
+    totalInputRows: number;
+    inputFileCount: number;
+    requiredFeature?: string;
+  }): void;
 }
 
 export interface Artifact {
@@ -108,6 +123,28 @@ export function createArtifact(params: {
   };
 }
 
+export interface OperationPlanWarning {
+  readonly code: string;
+  readonly severity: 'info' | 'warning' | 'danger';
+  readonly message: string;
+  readonly requiresConfirmation?: boolean;
+}
+
+export interface OperationPlan {
+  readonly estimatedOutputRows: number;
+  readonly estimatedMemoryBytes: number;
+  readonly warnings: readonly OperationPlanWarning[];
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface OperationPreview {
+  readonly previewDataset?: DatasetVersion;
+  readonly totalOutputRows: number;
+  readonly warnings: readonly OperationPlanWarning[];
+  readonly summary: string;
+  readonly report?: unknown;
+}
+
 export interface OperationOutputs {
   readonly versions?: Readonly<Record<string, DatasetVersion>>;
   readonly artifacts?: readonly Artifact[];
@@ -126,6 +163,17 @@ export interface OperationDefinition<
   readonly title: string;
   readonly description: string;
   readonly configSchema: z.ZodType<C>;
+  plan?(
+    inputs: Readonly<Record<string, DatasetVersion>>,
+    config: C,
+    ctx: ExecContext,
+  ): OperationPlan | Promise<OperationPlan>;
+  preview?(
+    inputs: Readonly<Record<string, DatasetVersion>>,
+    config: C,
+    ctx: ExecContext,
+  ): OperationPreview | Promise<OperationPreview>;
+  explain?(config: C, summary?: string): string;
   execute(
     inputs: Readonly<Record<string, DatasetVersion>>,
     config: C,
@@ -140,6 +188,7 @@ export function createExecContext(params: {
   idGen: IdGenerator;
   signal?: CoreAbortSignal;
   memoryCeilingBytes?: number;
+  entitlements?: CoreEntitlementLimits;
   onProgress?: (event: ExecProgressEvent) => void;
 }): ExecContext {
   const ceiling = params.memoryCeilingBytes ?? DEFAULT_MEMORY_CEILING_BYTES;
@@ -149,6 +198,7 @@ export function createExecContext(params: {
     signal: params.signal,
     idGen: params.idGen,
     memoryCeilingBytes: ceiling,
+    entitlements: params.entitlements,
     emitProgress(event: ExecProgressEvent): void {
       params.onProgress?.(event);
     },
@@ -173,6 +223,71 @@ export function createExecContext(params: {
           whatHappened: `The requested ${subject} would require approximately ${estMb} MB, exceeding the configured ${capMb} MB safe limit.`,
           whatIsUntouched: 'No new dataset version or ledger entry was written.',
           nextStep: 'Split large workbooks into smaller ranges or export filtered subsets first.',
+        });
+      }
+    },
+    assertEntitlements(check): void {
+      const limits = params.entitlements;
+      if (!limits) return;
+
+      if (
+        limits.maxRowsPerOperation !== null &&
+        check.totalInputRows > limits.maxRowsPerOperation
+      ) {
+        throw new PlatformError({
+          code: 'ENTITLEMENT_LIMIT_EXCEEDED',
+          title: 'Row limit reached for your current plan',
+          whatHappened: `This run uses ${check.totalInputRows.toLocaleString()} rows across inputs, which exceeds the ${limits.maxRowsPerOperation.toLocaleString()}-row per-operation limit on the ${limits.planId.toUpperCase()} plan.`,
+          whatIsUntouched: 'Your loaded tables and ledger remain untouched.',
+          nextStep:
+            'Filter the dataset down or upgrade to Pro (up to 250,000 rows per operation) at /pricing.',
+          details: {
+            limitKey: 'maxRowsPerOperation',
+            actual: check.totalInputRows,
+            limit: limits.maxRowsPerOperation,
+            requiredPlan: 'pro',
+            upgradeUrl: '/pricing',
+          },
+        });
+      }
+
+      if (
+        limits.maxFilesPerRun !== null &&
+        check.inputFileCount > limits.maxFilesPerRun
+      ) {
+        throw new PlatformError({
+          code: 'ENTITLEMENT_LIMIT_EXCEEDED',
+          title: 'File count limit reached for your current plan',
+          whatHappened: `This run combines ${check.inputFileCount} inputs, which exceeds the ${limits.maxFilesPerRun}-file limit on the ${limits.planId.toUpperCase()} plan.`,
+          whatIsUntouched: 'Your loaded tables and ledger remain untouched.',
+          nextStep:
+            'Upgrade to Pro (up to 10 files per run) or Team at /pricing.',
+          details: {
+            limitKey: 'maxFilesPerRun',
+            actual: check.inputFileCount,
+            limit: limits.maxFilesPerRun,
+            requiredPlan: 'pro',
+            upgradeUrl: '/pricing',
+          },
+        });
+      }
+
+      if (
+        check.requiredFeature &&
+        limits.features &&
+        limits.features[check.requiredFeature] === false
+      ) {
+        throw new PlatformError({
+          code: 'ENTITLEMENT_LIMIT_EXCEEDED',
+          title: 'Feature requires an upgraded plan',
+          whatHappened: `"${check.operationId}" uses the ${check.requiredFeature} capability, which is not enabled on the ${limits.planId.toUpperCase()} plan.`,
+          whatIsUntouched: 'Nothing was modified.',
+          nextStep: 'Start a 14-day Pro trial (no card required) or upgrade at /pricing.',
+          details: {
+            featureKey: check.requiredFeature,
+            requiredPlan: check.requiredFeature === 'sharedLibrary' ? 'team' : 'pro',
+            upgradeUrl: '/pricing',
+          },
         });
       }
     },

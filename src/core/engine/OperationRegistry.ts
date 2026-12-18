@@ -79,6 +79,58 @@ export class OperationRegistry {
     return parsed.data;
   }
 
+  public async plan(
+    id: string,
+    inputs: Readonly<Record<string, DatasetVersion>>,
+    rawConfig: unknown,
+    ctx: ExecContext,
+  ): Promise<import('./Operation').OperationPlan> {
+    const op = this.require(id);
+    const validConfig = this.validateConfig(id, rawConfig);
+    ctx.assertNotAborted();
+    if (op.plan) {
+      return op.plan(inputs, validConfig, ctx);
+    }
+    const firstInput = Object.values(inputs)[0];
+    const rows = firstInput?.rowCount ?? 0;
+    return {
+      estimatedOutputRows: rows,
+      estimatedMemoryBytes: firstInput?.estimateMemoryBytes() ?? 0,
+      warnings: [],
+    };
+  }
+
+  public async preview(
+    id: string,
+    inputs: Readonly<Record<string, DatasetVersion>>,
+    rawConfig: unknown,
+    ctx: ExecContext,
+  ): Promise<import('./Operation').OperationPreview> {
+    const op = this.require(id);
+    const validConfig = this.validateConfig(id, rawConfig);
+    ctx.assertNotAborted();
+    if (op.preview) {
+      return op.preview(inputs, validConfig, ctx);
+    }
+    const outputs = await op.execute(inputs, validConfig, ctx);
+    const outVer = outputs.versions ? Object.values(outputs.versions)[0] : undefined;
+    return {
+      previewDataset: outVer,
+      totalOutputRows: outVer?.rowCount ?? 0,
+      warnings: [],
+      summary: outputs.summary ?? op.title,
+      report: outputs.report,
+    };
+  }
+
+  public explain(id: string, config: unknown, summary?: string): string {
+    const op = this.require(id);
+    if (op.explain) {
+      return op.explain(config, summary);
+    }
+    return summary || op.description || op.title;
+  }
+
   public async execute(
     id: string,
     inputs: Readonly<Record<string, DatasetVersion>>,

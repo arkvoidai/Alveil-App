@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { User } from '@supabase/supabase-js';
 import { ArrowRight, CheckCircle2, LogOut, Mail } from 'lucide-react';
 import { MarketingLayout } from '../components/layout/MarketingLayout';
@@ -10,8 +10,13 @@ import { supabase, supabaseConfigNotice, type ProfileRow } from '../lib/supabase
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignIn() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const nextPath = new URLSearchParams(location.search).get('next') || '/app/account';
+
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -30,7 +35,7 @@ export default function SignIn() {
     const loadProfile = async (userId: string) => {
       const { data } = await client
         .from('profiles')
-        .select('id, display_name, plan, created_at')
+        .select('id, display_name, plan, trial_started_at, trial_ends_at, trial_used, created_at')
         .eq('id', userId)
         .maybeSingle();
       if (mounted && data) {
@@ -69,6 +74,33 @@ export default function SignIn() {
     };
   }, []);
 
+  const handleGoogleSignIn = async () => {
+    setErrorMsg(null);
+    if (!supabase) {
+      setErrorMsg(
+        supabaseConfigNotice ??
+          'Sign-in is offline in this environment. You can still use ALVEIL signed-out.',
+      );
+      return;
+    }
+    setGoogleSubmitting(true);
+    try {
+      const safeTarget = nextPath.startsWith('/') ? nextPath : '/app/account';
+      const redirectTo = `${window.location.origin}${safeTarget}`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo },
+      });
+      if (error) {
+        setErrorMsg(error.message);
+        setGoogleSubmitting(false);
+      }
+    } catch {
+      setErrorMsg('Network error starting Google sign-in.');
+      setGoogleSubmitting(false);
+    }
+  };
+
   const handleMagicLink = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -89,7 +121,8 @@ export default function SignIn() {
 
     setSubmitting(true);
     try {
-      const redirectTo = `${window.location.origin}/sign-in`;
+      const safeTarget = nextPath.startsWith('/') ? nextPath : '/app/account';
+      const redirectTo = `${window.location.origin}${safeTarget}`;
       const { error } = await supabase.auth.signInWithOtp({
         email: cleaned,
         options: { emailRedirectTo: redirectTo },
@@ -132,9 +165,7 @@ export default function SignIn() {
           <p className="text-label-subtle">Account access</p>
           <h1 className="mt-3 text-display-l text-[var(--ink)]">Sign in</h1>
           <p className="mt-3 text-[16px] leading-relaxed text-[var(--text-2)]">
-            Passwordless magic-link sign-in for syncing saved cleaning and
-            mapping rules. Your spreadsheets never leave your browser, and the
-            entire workbench works signed-out.
+            Sign in with Google or a single-use email magic link to unlock 14-day Pro trials, subscriptions, and shared team workflow libraries. Spreadsheets stay strictly in your browser, and the workbench runs signed-out.
           </p>
         </Reveal>
 
@@ -156,24 +187,28 @@ export default function SignIn() {
                       Signed in as {user.email}
                     </p>
                     <p className="mt-1 text-[14px] text-[var(--text-2)]">
-                      Plan: {profile?.plan ?? 'free'} · Saved steps sync enabled
+                      Plan: {profile?.plan ?? 'free'} · Entitlements synced locally
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-3 pt-2">
-                  <Link to="/app">
-                    <Button
-                      variant="primary"
-                      size="md"
-                      shape="pill"
-                      trailingIcon={<ArrowRight className="h-4 w-4" />}
-                    >
-                      Open workbench
+                  <Button
+                    variant="primary"
+                    size="md"
+                    shape="pill"
+                    trailingIcon={<ArrowRight className="h-4 w-4" />}
+                    onClick={() => navigate(nextPath.startsWith('/') ? nextPath : '/app/account')}
+                  >
+                    Continue to ALVEIL
+                  </Button>
+                  <Link to="/app/billing">
+                    <Button variant="secondary" size="md" shape="pill">
+                      Plan &amp; billing
                     </Button>
                   </Link>
                   <Button
-                    variant="secondary"
+                    variant="ghost"
                     size="md"
                     shape="pill"
                     leadingIcon={<LogOut className="h-4 w-4" />}
@@ -219,7 +254,7 @@ export default function SignIn() {
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleMagicLink} noValidate className="space-y-5">
+              <div className="space-y-5">
                 {!supabase && supabaseConfigNotice && (
                   <div
                     role="note"
@@ -229,35 +264,58 @@ export default function SignIn() {
                   </div>
                 )}
 
-                <Input
-                  label="Email address"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@company.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  error={errorMsg ?? undefined}
-                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  shape="pill"
+                  className="w-full"
+                  loading={googleSubmitting}
+                  disabled={!supabase || submitting}
+                  onClick={() => void handleGoogleSignIn()}
+                >
+                  Continue with Google
+                </Button>
 
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="md"
-                    shape="pill"
-                    loading={submitting}
-                    disabled={!supabase}
-                  >
-                    Send magic link
-                  </Button>
-                  <Link
-                    to="/app"
-                    className="inline-flex min-h-[44px] items-center text-[14px] font-medium text-[var(--text-2)] hover:text-[var(--ink)]"
-                  >
-                    Continue without an account
-                  </Link>
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-[var(--line)]" />
+                  <span className="mx-3 shrink-0 text-[12px] uppercase tracking-wider text-[var(--text-3)]">
+                    or email link
+                  </span>
+                  <div className="flex-grow border-t border-[var(--line)]" />
                 </div>
-              </form>
+
+                <form onSubmit={handleMagicLink} noValidate className="space-y-5">
+                  <Input
+                    label="Email address"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@company.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    error={errorMsg ?? undefined}
+                  />
+
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="md"
+                      shape="pill"
+                      loading={submitting}
+                      disabled={!supabase}
+                    >
+                      Send magic link
+                    </Button>
+                    <Link
+                      to="/app"
+                      className="inline-flex min-h-[44px] items-center text-[14px] font-medium text-[var(--text-2)] hover:text-[var(--ink)]"
+                    >
+                      Continue without an account
+                    </Link>
+                  </div>
+                </form>
+              </div>
             )}
           </Card>
         </Reveal>

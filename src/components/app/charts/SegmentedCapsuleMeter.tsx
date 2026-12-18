@@ -5,13 +5,15 @@ export interface SegmentedCapsuleMeterProps {
   activeRows: number;
   activeFiles: number;
   savedRecipesCount: number;
+  savedWorkflowsCount?: number;
+  savedProjectsCount?: number;
   segments?: number;
 }
 
 const SOFT_ROW_TIER_REFERENCE: Record<PlanId, number> = {
-  free: 50_000,
+  free: 25_000,
   pro: 250_000,
-  business: 1_000_000,
+  team: 500_000,
 };
 
 export function SegmentedCapsuleMeter({
@@ -19,6 +21,8 @@ export function SegmentedCapsuleMeter({
   activeRows,
   activeFiles,
   savedRecipesCount,
+  savedWorkflowsCount = 0,
+  savedProjectsCount = 0,
   segments = 16,
 }: SegmentedCapsuleMeterProps) {
   const plan = PLANS.find((p) => p.id === currentPlanId) ?? PLANS[0]!;
@@ -35,18 +39,20 @@ export function SegmentedCapsuleMeter({
             {plan.name} profile · {plan.localRowCapLabel}
           </p>
           <p className="mt-0.5 text-[13px] text-[var(--ink-2)] tabular-nums">
-            {activeFiles} {activeFiles === 1 ? 'file' : 'files'} ({activeRows.toLocaleString()} rows in RAM) · {savedRecipesCount} local saved{' '}
-            {savedRecipesCount === 1 ? 'recipe' : 'recipes'}
+            {activeFiles} {activeFiles === 1 ? 'file' : 'files'} ({activeRows.toLocaleString()} rows in RAM) ·{' '}
+            {savedWorkflowsCount} {savedWorkflowsCount === 1 ? 'workflow' : 'workflows'} ·{' '}
+            {savedProjectsCount} saved {savedProjectsCount === 1 ? 'project' : 'projects'} ·{' '}
+            {savedRecipesCount} {savedRecipesCount === 1 ? 'recipe' : 'recipes'}
           </p>
         </div>
         <span className="font-mono text-[12px] text-[var(--ink-3)] tabular-nums">
-          {plan.savedRecipesCapLabel}
+          {plan.savedWorkflowsCapLabel}
         </span>
       </div>
 
       <div
         role="img"
-        aria-label={`In-memory rows: ${activeRows.toLocaleString()} across ${activeFiles} files on ${plan.name} tier (${plan.localRowCapLabel})`}
+        aria-label={`In-memory rows: ${activeRows.toLocaleString()} across ${activeFiles} files, ${savedWorkflowsCount} saved workflows, and ${savedProjectsCount} local projects on ${plan.name} tier`}
         className="grid gap-1.5"
         style={{ gridTemplateColumns: `repeat(${segments}, minmax(0, 1fr))` }}
       >

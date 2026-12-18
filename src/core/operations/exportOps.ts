@@ -73,6 +73,11 @@ export const exportXlsxOperation: OperationDefinition<ExportXlsxConfig> = {
   description:
     'Generates a formula-neutralized multi-sheet Excel workbook as a verifiable byte Artifact.',
   configSchema: ExportXlsxConfigSchema as z.ZodType<ExportXlsxConfig>,
+  explain(cfg) {
+    return cfg.kind === 'reconciliation-report'
+      ? 'Export multi-sheet reconciliation workbook (.xlsx).'
+      : `Export cleaned dataset to "${cfg.filename}".`;
+  },
   execute(inputs, cfg, ctx): OperationOutputs {
     ctx.assertNotAborted();
 
@@ -173,6 +178,11 @@ export const exportCsvOperation: OperationDefinition<ExportCsvConfig> = {
   description:
     'Generates an encoding-explicit, formula-safe CSV file as a SHA-256 verifiable byte Artifact.',
   configSchema: ExportCsvConfigSchema as z.ZodType<ExportCsvConfig>,
+  explain(cfg) {
+    return cfg.kind === 'reconciliation-differences'
+      ? `Export comparison differences CSV ("${cfg.filename}").`
+      : `Export dataset to CSV ("${cfg.filename}").`;
+  },
   execute(inputs, cfg, ctx): OperationOutputs {
     ctx.assertNotAborted();
 

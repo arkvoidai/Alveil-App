@@ -347,6 +347,42 @@ export function SettingsView({
 
       <Card radius="md" elevation={1} surface="subtle" padding="md">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[15px] font-medium text-[var(--ink)]">
+              Account, billing &amp; team workspace
+            </p>
+            <p className="text-[14px] text-[var(--text-2)]">
+              Manage your 14-day Pro trial, Paddle billing, integer usage counters, Shared Library roles, or send direct feedback.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => useWorkbenchStore.getState().setActiveNav('account')}
+            >
+              Account
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => useWorkbenchStore.getState().setActiveNav('billing')}
+            >
+              Billing
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => useWorkbenchStore.getState().setActiveNav('team')}
+            >
+              Team library
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      <Card radius="md" elevation={1} surface="subtle" padding="md">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ink)]" aria-hidden="true" />
             <div className="min-w-0">

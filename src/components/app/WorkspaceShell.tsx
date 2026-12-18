@@ -2,16 +2,19 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
-  ArrowRight,
+  AlertCircle,
   Database,
   Download,
   Eraser,
+  FileCheck2,
   FolderUp,
   GitCompare,
+  HardDrive,
   HelpCircle,
   Home,
   Lock,
   Merge,
+  MessageSquare,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,19 +23,25 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Table2,
   Trash2,
+  UserCheck,
+  Users,
+  Wallet,
+  Workflow,
 } from 'lucide-react';
-import { PLANS } from '../../config/plans';
+import { countOpenIssuesBySeverity } from '../../core/issues/issueBuilders';
+import { getPlanDefinition } from '../../config/plans';
 import { SITE } from '../../config/site';
 import { SPRING_SNAPPY, usePrefersReducedMotion } from '../../design/motion';
+import { useAccountStore } from '../../store/accountStore';
 import {
   useWorkbenchStore,
   type WorkbenchNavId,
 } from '../../store/workbenchStore';
 import {
-  Badge,
   Button,
   Kbd,
   Modal,
@@ -49,7 +58,6 @@ interface NavItemConfig {
   id: WorkbenchNavId;
   label: string;
   icon: typeof Home;
-  inBuild?: boolean;
 }
 
 const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
@@ -57,25 +65,29 @@ const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   { id: 'import', label: 'Add files', icon: FolderUp },
   { id: 'explorer', label: 'Explorer', icon: Table2 },
   { id: 'clean', label: 'Clean', icon: Eraser },
+  { id: 'validate', label: 'Check', icon: ShieldCheck },
+  { id: 'issues', label: 'Issues', icon: AlertCircle },
+  { id: 'transform', label: 'Transform', icon: SlidersHorizontal },
+  { id: 'combine', label: 'Combine', icon: Merge },
   { id: 'reconcile', label: 'Compare', icon: GitCompare },
+  { id: 'workflows', label: 'Workflows', icon: Workflow },
+  { id: 'reports', label: 'Reports', icon: FileCheck2 },
+  { id: 'projects', label: 'Projects', icon: HardDrive },
   { id: 'results', label: 'Results', icon: Database },
   { id: 'export', label: 'Export', icon: Download },
   { id: 'recipes', label: 'Saved steps', icon: Sparkles },
 ];
 
-const IN_BUILD_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'merge', label: 'Combine', icon: Merge, inBuild: true },
-  { id: 'validate', label: 'Check', icon: ShieldCheck, inBuild: true },
-];
-
 const UTILITY_NAV_ITEMS: NavItemConfig[] = [
+  { id: 'team', label: 'Team library', icon: Users },
+  { id: 'account', label: 'Account', icon: UserCheck },
+  { id: 'billing', label: 'Billing', icon: Wallet },
   { id: 'settings', label: 'Settings', icon: Settings },
   { id: 'help', label: 'Help', icon: HelpCircle },
 ];
 
 const ALL_RAIL_ITEMS: NavItemConfig[] = [
   ...PRIMARY_NAV_ITEMS,
-  ...IN_BUILD_NAV_ITEMS,
   ...UTILITY_NAV_ITEMS,
 ];
 
@@ -166,8 +178,15 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
   const cleaningByDatasetId = useWorkbenchStore((s) => s.cleaningByDatasetId);
   const reconciliationResults = useWorkbenchStore((s) => s.reconciliationResults);
   const compareRuns = useWorkbenchStore((s) => s.compareRuns);
+  const issues = useWorkbenchStore((s) => s.issues);
   const loadSampleData = useWorkbenchStore((s) => s.loadSampleData);
   const clearWorkspace = useWorkbenchStore((s) => s.clearWorkspace);
+  const openIssuesCount = countOpenIssuesBySeverity(issues).totalOpen;
+
+  const entitlement = useAccountStore((s) => s.entitlement);
+  const trialDaysLeft = useAccountStore((s) => s.trialDaysLeft());
+  const sessionExpiredNotice = useAccountStore((s) => s.sessionExpiredNotice);
+  const setFeedbackOpen = useAccountStore((s) => s.setFeedbackOpen);
 
   // Sync Obsidian dark theme onto <html> so portals (Modal, Sheet, Toast, CommandPalette) inherit dark tokens without affecting /
   useEffect(() => {
@@ -222,12 +241,12 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
     {
       label: 'Clean',
       done: hasTransforms,
-      current: activeNav === 'clean' || activeNav === 'validate',
+      current: activeNav === 'clean' || activeNav === 'transform' || activeNav === 'validate',
     },
     {
       label: 'Compare',
       done: hasReconciliation,
-      current: activeNav === 'reconcile' || activeNav === 'merge' || activeNav === 'results',
+      current: activeNav === 'reconcile' || activeNav === 'combine' || activeNav === 'merge' || activeNav === 'results',
     },
     {
       label: 'Export',
@@ -236,14 +255,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
     },
   ];
 
-  const activePlan = PLANS[0]!;
-  const initials =
-    workspaceName
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? '')
-      .join('') || 'AL';
+  const activePlan = getPlanDefinition(entitlement.plan);
 
   const handleConfirmClear = () => {
     clearWorkspace();
@@ -257,7 +269,9 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
   };
 
   const isNavActive = (id: WorkbenchNavId) =>
-    activeNav === id || (id === 'home' && activeNav === 'workspace');
+    activeNav === id ||
+    (id === 'home' && activeNav === 'workspace') ||
+    (id === 'combine' && activeNav === 'merge');
 
   return (
     <div
@@ -309,7 +323,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
             <button
               type="button"
               onClick={() => setPrivacyModalOpen(true)}
-              aria-label="Privacy details: data stays in browser memory"
+              aria-label="Local · data stays in browser memory"
               className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--line)] bg-[var(--surface)] px-2.5 text-[12px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
             >
               <Lock className="h-3.5 w-3.5 text-[var(--lime)]" aria-hidden="true" />
@@ -389,15 +403,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
                 return (
                   <Tooltip
                     key={item.id}
-                    content={
-                      railCollapsed
-                        ? item.inBuild
-                          ? `${item.label} (Coming in the next release)`
-                          : item.label
-                        : item.inBuild
-                          ? `${item.label} arrives in a later release`
-                          : item.label
-                    }
+                    content={item.label}
                     side="bottom"
                   >
                     <button
@@ -433,10 +439,10 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
                         )}
                       </span>
 
-                      {!railCollapsed && item.inBuild && (
-                        <Badge tone="neutral" showIcon={false} className="text-[11px] px-2 py-0.5">
-                          In build
-                        </Badge>
+                      {!railCollapsed && item.id === 'issues' && openIssuesCount > 0 && (
+                        <span className="font-mono text-[12px] text-[var(--lime)] tabular-nums">
+                          {openIssuesCount}
+                        </span>
                       )}
                     </button>
                   </Tooltip>
@@ -549,18 +555,21 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
                   shape="pill"
                   leadingIcon={<Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />}
                   onClick={() => setCommandPaletteOpen(true)}
-                  aria-label="Search commands"
                 >
                   <span>Search</span>
-                  <Kbd className="ml-0.5">⌘K</Kbd>
+                  <span aria-hidden="true">
+                    <Kbd className="ml-0.5">⌘K</Kbd>
+                  </span>
                 </Button>
 
                 <button
                   type="button"
-                  onClick={() => setActiveNav('settings')}
+                  onClick={() => setActiveNav('billing')}
                   className="inline-flex min-h-[38px] items-center rounded-[var(--radius-pill)] border border-[var(--line)] bg-[var(--surface-2)] px-3 text-[12px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
                 >
-                  {activePlan.name} plan
+                  {trialDaysLeft !== null
+                    ? `Pro trial · ${trialDaysLeft}d left`
+                    : `${activePlan.name} plan`}
                 </button>
 
                 <Button
@@ -582,11 +591,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
                   aria-label="Clear workspace memory"
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface-2)] text-[12px] font-semibold text-[var(--ink)] hover:border-[var(--line-strong)] disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  {datasetOrder.length > 0 ? (
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <span>{initials}</span>
-                  )}
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -602,13 +607,18 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
                       type="button"
                       onClick={() => setActiveNav(item.id)}
                       className={[
-                        'inline-flex min-h-[34px] items-center rounded-[var(--radius-pill)] px-3 text-[13px] font-medium transition-colors cursor-pointer',
+                        'inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--radius-pill)] px-3 text-[13px] font-medium transition-colors cursor-pointer',
                         active
                           ? 'bg-[var(--ink)] text-[var(--on-ink)]'
                           : 'text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
                       ].join(' ')}
                     >
-                      {item.label}
+                      <span>{item.label}</span>
+                      {item.id === 'issues' && openIssuesCount > 0 && (
+                        <span className="font-mono text-[11px] tabular-nums opacity-80">
+                          ({openIssuesCount})
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -647,6 +657,48 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
             id="workbench-content"
             className="flex-1 min-w-0 rounded-none lg:rounded-[var(--radius-card)] lg:border lg:border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] px-4 py-5 pb-28 sm:px-6 lg:pb-8 overflow-x-clip"
           >
+            {trialDaysLeft !== null && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--lime)]/35 bg-[var(--lime-soft)] px-4 py-2.5 text-[13px] text-[var(--ink)]">
+                <span>
+                  <strong>14-day Pro trial:</strong> {trialDaysLeft}{' '}
+                  {trialDaysLeft === 1 ? 'day' : 'days'} left · Audit packs, Unicode PDF, and 250k row checks unlocked.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('billing')}
+                  className="font-medium text-[var(--lime)] underline underline-offset-4 cursor-pointer"
+                >
+                  Upgrade or view billing
+                </button>
+              </div>
+            )}
+            {entitlement.status === 'past_due' && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--cat-differs-on-dark)]/60 bg-[var(--surface-2)] px-4 py-2.5 text-[13px] text-[var(--ink)]">
+                <span>
+                  <strong>Payment past due:</strong> Update your billing details in Billing. Your local spreadsheets remain unlocked.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('billing')}
+                  className="font-medium text-[var(--lime)] underline underline-offset-4 cursor-pointer"
+                >
+                  Fix payment in Billing
+                </button>
+              </div>
+            )}
+            {sessionExpiredNotice && activeNav !== 'account' && activeNav !== 'billing' && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--cat-only-a-on-dark)]/60 bg-[var(--surface-2)] px-4 py-2.5 text-[13px] text-[var(--ink)]">
+                <span>
+                  Session expired or signed out — local spreadsheets in tab RAM were preserved.
+                </span>
+                <Link
+                  to="/sign-in?next=/app/account"
+                  className="font-medium text-[var(--lime)] underline underline-offset-4"
+                >
+                  Sign back in
+                </Link>
+              </div>
+            )}
             {children}
           </main>
         </div>
@@ -805,19 +857,133 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
             type="button"
             onClick={() => {
               setNewOpModalOpen(false);
-              setActiveNav('merge');
+              setActiveNav('combine');
             }}
-            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)]/60 px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer sm:col-span-2"
+            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer"
           >
             <div>
               <p className="text-[14px] font-medium text-[var(--ink)]">
-                Combine tables, rules, and connectors
+                Combine tables
               </p>
               <p className="text-[12px] text-[var(--ink-2)]">
-                Coming in the next release · Inspect roadmap
+                Join, append, or merge with conflict check
               </p>
             </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
+            <Merge className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewOpModalOpen(false);
+              setActiveNav('transform');
+            }}
+            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-medium text-[var(--ink)]">
+                Transform table
+              </p>
+              <p className="text-[12px] text-[var(--ink-2)]">
+                Filter, sort, summarize, lookup, formula
+              </p>
+            </div>
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewOpModalOpen(false);
+              setActiveNav('workflows');
+            }}
+            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-medium text-[var(--ink)]">
+                Run a workflow or template
+              </p>
+              <p className="text-[12px] text-[var(--ink-2)]">
+                Repeatable jobs & schema mapping
+              </p>
+            </div>
+            <Workflow className="h-4 w-4 shrink-0 text-[var(--lime)]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewOpModalOpen(false);
+              setActiveNav('validate');
+            }}
+            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-medium text-[var(--ink)]">
+                Check rules & quality
+              </p>
+              <p className="text-[12px] text-[var(--ink-2)]">
+                Format packs, rules & quality scorecard
+              </p>
+            </div>
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--lime)]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewOpModalOpen(false);
+              setActiveNav('issues');
+            }}
+            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-medium text-[var(--ink)]">
+                Issues inbox
+              </p>
+              <p className="text-[12px] text-[var(--ink-2)]">
+                Triage exceptions & preview fixes
+              </p>
+            </div>
+            <AlertCircle className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewOpModalOpen(false);
+              setActiveNav('reports');
+            }}
+            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-medium text-[var(--ink)]">
+                Reports & audit pack
+              </p>
+              <p className="text-[12px] text-[var(--ink-2)]">
+                Excel, PDF summary & .zip verification
+              </p>
+            </div>
+            <FileCheck2 className="h-4 w-4 shrink-0 text-[var(--lime)]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewOpModalOpen(false);
+              setActiveNav('projects');
+            }}
+            className="flex min-h-[56px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 text-left hover:border-[var(--line-strong)] cursor-pointer"
+          >
+            <div>
+              <p className="text-[14px] font-medium text-[var(--ink)]">
+                Save or open local project
+              </p>
+              <p className="text-[12px] text-[var(--ink-2)]">
+                Autosave OFF · Optional AES-256 lock
+              </p>
+            </div>
+            <HardDrive className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
           </button>
         </div>
       </Modal>
@@ -827,7 +993,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
         open={privacyModalOpen}
         onClose={() => setPrivacyModalOpen(false)}
         title="Private by default"
-        description="Your spreadsheets stay inside this browser tab."
+        description="Your spreadsheets never leave this device."
       >
         <div className="space-y-4 text-[14px] leading-relaxed text-[var(--ink-2)]">
           <div className="rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] p-4">
@@ -835,18 +1001,28 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
               Zero server uploads
             </p>
             <p className="mt-1">
-              Parsing, cleaning, comparison, and Excel report export all run inside Web Workers on your device. Closing this tab clears every imported table from memory.
+              Parsing, cleaning, combine, transform, workflows, comparison, and report exports all execute locally inside this browser.
             </p>
           </div>
           <div className="rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-2)] p-4">
             <p className="font-medium text-[var(--ink)]">
-              Metadata-only local log
+              Autosave is off by default
             </p>
             <p className="mt-1">
-              The 14-day activity chart stores timestamps, operation IDs, and row counters locally. Filenames, column headers, keys, and cell values are never stored.
+              Nothing touches browser storage unless you explicitly save a workflow or save an encrypted project in Projects. Closing an unsaved tab clears RAM immediately.
             </p>
           </div>
-          <div className="flex justify-end pt-1">
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setPrivacyModalOpen(false);
+                setActiveNav('projects');
+              }}
+            >
+              Open Projects
+            </Button>
             <Button variant="primary" size="md" onClick={() => setPrivacyModalOpen(false)}>
               Done
             </Button>
@@ -971,10 +1147,10 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {item.inBuild && (
-                    <Badge tone="neutral" showIcon={false} className="text-[11px] px-2 py-0.5">
-                      In build
-                    </Badge>
+                  {item.id === 'issues' && openIssuesCount > 0 && (
+                    <span className="font-mono text-[12px] text-[var(--lime)] tabular-nums">
+                      {openIssuesCount}
+                    </span>
                   )}
                 </button>
               );
@@ -982,14 +1158,27 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
           </div>
 
           <div className="border-t border-[var(--line)] pt-4 flex flex-wrap items-center justify-between gap-3">
-            <Button
-              variant="quiet-danger"
-              size="md"
-              disabled={datasetOrder.length === 0}
-              onClick={() => setClearModalOpen(true)}
-            >
-              Clear workspace
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="quiet-danger"
+                size="md"
+                disabled={datasetOrder.length === 0}
+                onClick={() => setClearModalOpen(true)}
+              >
+                Clear workspace
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                leadingIcon={<MessageSquare className="h-4 w-4" />}
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  setFeedbackOpen(true);
+                }}
+              >
+                Send feedback
+              </Button>
+            </div>
             <Link to="/" onClick={() => setMoreSheetOpen(false)}>
               <Button variant="ghost" size="md">
                 Landing page

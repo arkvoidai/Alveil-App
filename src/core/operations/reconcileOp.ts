@@ -214,6 +214,17 @@ export const reconcileMatchOperation: OperationDefinition<ReconcileMatchConfig> 
   description:
     'Deterministic key pairing and field-by-field comparison with full row accounting and bi-directional parent lineage.',
   configSchema: ReconcileMatchConfigSchema as z.ZodType<ReconcileMatchConfig>,
+  explain(cfg, summary) {
+    if (summary) return summary;
+    const keys = cfg.config.keyParts
+      .map((k) =>
+        k.leftColumnName === k.rightColumnName
+          ? k.leftColumnName
+          : `${k.leftColumnName} ↔ ${k.rightColumnName}`,
+      )
+      .join(' + ');
+    return `Compare tables on ${keys || 'ID keys'} across ${cfg.config.comparisons.length} field rule(s).`;
+  },
   execute(inputs, cfg, ctx) {
     ctx.assertNotAborted();
     const leftVersion = inputs['left'];

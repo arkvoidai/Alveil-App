@@ -58,6 +58,7 @@ export interface StructuredPlatformErrorPayload {
   readonly whatHappened: string;
   readonly whatIsUntouched: string;
   readonly nextStep: string;
+  readonly details?: Readonly<Record<string, unknown>>;
 }
 
 export class PlatformError extends Error {

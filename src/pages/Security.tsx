@@ -3,6 +3,7 @@ import { SITE } from '../config/site';
 
 const SECTIONS: DocSection[] = [
   { id: 'execution-boundary', title: 'Browser-local execution boundary' },
+  { id: 'audit-pack-verification', title: 'Audit pack & cryptographic verification' },
   { id: 'csp-and-headers', title: 'Content Security Policy & headers' },
   { id: 'supabase-isolation', title: 'Supabase metadata isolation' },
   { id: 'reporting', title: 'Reporting a security concern' },
@@ -24,14 +25,39 @@ export default function Security() {
         </h2>
         <p className="text-body text-[var(--text-2)]">
           Every spreadsheet operation—parsing, type inference, cleaning,
-          validation, reconciliation, and export—is designed to run locally
-          inside dedicated Web Workers. No file upload endpoint exists in ALVEIL.
+          validation, quality scoring, reconciliation, report rendering, and
+          audit pack verification—runs locally inside dedicated Web Workers. No
+          file upload endpoint exists in ALVEIL. Format checks (email, URL, ISO
+          date, phone, IBAN, GSTIN, PAN, EU VAT) verify syntax and checksums
+          locally and explicitly state &ldquo;Format check, not existence
+          check&rdquo; with zero external lookups.
+        </p>
+      </section>
+
+      <section id="audit-pack-verification" className="scroll-mt-24 space-y-3">
+        <h2 className="text-h3 text-[var(--ink)]">
+          2. Audit pack & cryptographic verification
+        </h2>
+        <p className="text-body text-[var(--text-2)]">
+          Exported audit packs bundle <code>manifest.json</code>,{' '}
+          <code>report.xlsx</code>, <code>summary.pdf</code>,{' '}
+          <code>issues.csv</code>, and <code>review-notes.csv</code> inside a
+          ZIP archive. When you run <strong>Verify an audit pack</strong>{' '}
+          locally with the original input files, ALVEIL checks artifact
+          checksums, verifies the SHA-256 ledger hash chain, compares raw input
+          file digests, and deterministically re-executes the workflow/config to
+          flag PASS or FAIL on any byte, config, or cell mismatch.
+        </p>
+        <p className="text-body text-[var(--text-2)]">
+          Audit packs attest solely to what steps were executed locally and
+          whether outputs are reproducible; they never claim accounting
+          accuracy or legal compliance.
         </p>
       </section>
 
       <section id="csp-and-headers" className="scroll-mt-24 space-y-3">
         <h2 className="text-h3 text-[var(--ink)]">
-          2. Content Security Policy & headers
+          3. Content Security Policy & headers
         </h2>
         <p className="text-body text-[var(--text-2)]">
           Production deployments enforce strict HTTP security headers via{' '}
@@ -62,7 +88,7 @@ export default function Security() {
 
       <section id="supabase-isolation" className="scroll-mt-24 space-y-3">
         <h2 className="text-h3 text-[var(--ink)]">
-          3. Supabase metadata isolation
+          4. Supabase metadata isolation
         </h2>
         <p className="text-body text-[var(--text-2)]">
           All database tables enforce PostgreSQL Row Level Security. Waitlist
@@ -75,7 +101,7 @@ export default function Security() {
 
       <section id="reporting" className="scroll-mt-24 space-y-3">
         <h2 className="text-h3 text-[var(--ink)]">
-          4. Reporting a security concern
+          5. Reporting a security concern
         </h2>
         <p className="text-body text-[var(--text-2)]">
           Report suspected vulnerabilities directly to{' '}

@@ -170,7 +170,7 @@ function enhanceWorkbookXlsxStylesAndFreeze(
     files[sheetPath] = strToU8(xml);
   });
 
-  return zipSync(files);
+  return zipSync(files, { mtime: new Date(Date.UTC(2026, 0, 1)) });
 }
 
 export function buildReconciliationReportSpecs(
@@ -506,19 +506,20 @@ export function buildReconciliationReportSpecs(
   return specs;
 }
 
-export function buildReconciliationXlsxBytes(
-  run: ReconciliationRun,
-  annotations: Record<string, ReviewAnnotation>,
-  options: ReconciliationReportOptions,
+export function buildStyledXlsxFromSpecs(
+  specs: ReconciliationSheetSpec[],
   onProgress?: (percent: number, sheetName: string) => void,
   shouldAbort?: () => boolean,
 ): Uint8Array {
-  const specs = buildReconciliationReportSpecs(run, annotations, options);
   if (specs.length === 0) {
     throw new Error('Select at least one sheet to export.');
   }
 
   const wb = XLSX.utils.book_new();
+  wb.Props = {
+    CreatedDate: new Date(Date.UTC(2026, 0, 1)),
+    ModifiedDate: new Date(Date.UTC(2026, 0, 1)),
+  };
   const total = specs.length;
 
   for (let i = 0; i < total; i += 1) {
@@ -543,6 +544,17 @@ export function buildReconciliationXlsxBytes(
   );
   onProgress?.(100, 'Done');
   return styledBytes;
+}
+
+export function buildReconciliationXlsxBytes(
+  run: ReconciliationRun,
+  annotations: Record<string, ReviewAnnotation>,
+  options: ReconciliationReportOptions,
+  onProgress?: (percent: number, sheetName: string) => void,
+  shouldAbort?: () => boolean,
+): Uint8Array {
+  const specs = buildReconciliationReportSpecs(run, annotations, options);
+  return buildStyledXlsxFromSpecs(specs, onProgress, shouldAbort);
 }
 
 export interface DifferencesCsvOptions {

@@ -14,7 +14,10 @@ export type RecipeKind = 'cleaning' | 'validation' | 'mapping';
 export interface ProfileRow {
   id: string;
   display_name: string | null;
-  plan: 'free' | 'pro' | 'business';
+  plan: 'free' | 'pro' | 'team';
+  trial_started_at?: string | null;
+  trial_ends_at?: string | null;
+  trial_used?: boolean;
   created_at: string;
 }
 
@@ -27,6 +30,58 @@ export interface RecipeRow {
   payload: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+}
+
+export type OrgRole = 'owner' | 'admin' | 'member' | 'viewer';
+
+export interface OrganisationRow {
+  id: string;
+  name: string;
+  slug: string;
+  owner_user_id: string;
+  seat_limit: number;
+  billing_status?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrgMemberRow {
+  org_id: string;
+  user_id: string;
+  role: OrgRole;
+  joined_at: string;
+  created_at?: string;
+}
+
+export interface SharedWorkflowRow {
+  id: string;
+  org_id: string;
+  workflow_slug: string;
+  name: string;
+  description: string;
+  version: number;
+  parent_version_id: string | null;
+  config: Record<string, unknown>;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  current_version?: number;
+  workflow_json?: unknown;
+  workflow_versions?: unknown[];
+  updated_by?: string;
+}
+
+export interface AuditLogRow {
+  id: string;
+  org_id: string;
+  actor_user_id: string | null;
+  actor_id?: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  summary: string;
+  metadata?: Record<string, unknown>;
+  created_at: string;
 }
 
 const FORBIDDEN_ROW_DATA_KEYS = new Set([

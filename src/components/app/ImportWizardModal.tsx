@@ -14,7 +14,10 @@ import type {
   ImportFinalizationSheetConfig,
 } from '../../engine/import/types';
 import { resolveHeaderRow } from '../../engine/import/warnings';
-import { useWorkbenchStore } from '../../store/workbenchStore';
+import {
+  releasePendingRawFileBytes,
+  useWorkbenchStore,
+} from '../../store/workbenchStore';
 import { workerManager } from '../../workers/workerManager';
 import {
   Badge,
@@ -58,6 +61,9 @@ export function ImportWizardModal() {
   const setPendingInspection = useWorkbenchStore((s) => s.setPendingInspection);
   const setImportError = useWorkbenchStore((s) => s.setImportError);
   const addDatasets = useWorkbenchStore((s) => s.addDatasets);
+  const attachImportedInputFileSpecs = useWorkbenchStore(
+    (s) => s.attachImportedInputFileSpecs,
+  );
   const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
   const uiMode = useWorkbenchStore((s) => s.uiMode);
 
@@ -123,6 +129,7 @@ export function ImportWizardModal() {
       return;
     }
     if (inspection) {
+      releasePendingRawFileBytes(inspection.fileId);
       workerManager.releaseFile(inspection.fileId);
     }
     setPendingInspection(null);
@@ -250,6 +257,17 @@ export function ImportWizardModal() {
         },
         (progress) => setFinalizeProgress(progress.percent),
       );
+      attachImportedInputFileSpecs({
+        fileId: inspection.fileId,
+        importedDatasets,
+        headerRowsBySheet,
+        columnNamesBySheet: Object.fromEntries(
+          Object.entries(headersBySheet).map(([k, list]) => [
+            k,
+            list.map((h) => h.resolvedName),
+          ]),
+        ),
+      });
       addDatasets(importedDatasets);
       setPendingInspection(null);
       const next = useWorkbenchStore.getState().shiftQueuedImportFile();
@@ -273,6 +291,7 @@ export function ImportWizardModal() {
         );
       }
     } catch (err) {
+      releasePendingRawFileBytes(inspection.fileId);
       setFinalizing(false);
       if (err && typeof err === 'object' && 'payload' in err) {
         setImportError((err as { payload: Parameters<typeof setImportError>[0] }).payload);

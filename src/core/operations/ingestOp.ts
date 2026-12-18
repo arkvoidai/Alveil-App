@@ -14,6 +14,10 @@ export const ingestFileOperation: OperationDefinition<FileSourceConfig> = {
   description:
     'Reads a CSV, TSV, or XLSX buffer into a validated immutable root DatasetVersion.',
   configSchema: FileSourceConfigSchema as z.ZodType<FileSourceConfig>,
+  explain(cfg, summary) {
+    if (summary) return summary;
+    return `Load spreadsheet "${cfg.filename}".`;
+  },
   async execute(_inputs, config, ctx) {
     const dataset = await defaultFileSource.read(config, ctx);
     return {

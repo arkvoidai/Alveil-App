@@ -8,16 +8,17 @@ export const SITE = {
   publisher: 'Arkvoid',
   year: 2026,
   navLinks: [
+    { label: 'Pricing', to: '/pricing' },
     { label: 'Formats', to: '/formats' },
     { label: 'Security', to: '/security' },
     { label: 'Help', to: '/help' },
-    { label: 'Changelog', to: '/changelog' },
   ],
   footerColumns: [
     {
       heading: 'Product',
       links: [
         { label: 'Workbench', to: '/app' },
+        { label: 'Pricing', to: '/pricing' },
         { label: 'Supported Formats', to: '/formats' },
         { label: 'Limitations', to: '/limitations' },
         { label: 'Changelog', to: '/changelog' },
@@ -29,11 +30,15 @@ export const SITE = {
         { label: 'Security Architecture', to: '/security' },
         { label: 'Privacy Policy', to: '/privacy' },
         { label: 'Terms of Use', to: '/terms' },
+        { label: 'Data Processing (DPA)', to: '/dpa' },
+        { label: 'Subprocessors', to: '/subprocessors' },
+        { label: 'Refund Policy', to: '/refunds' },
       ],
     },
     {
       heading: 'Support',
       links: [
+        { label: 'Support Centre', to: '/support' },
         { label: 'Documentation & Help', to: '/help' },
         { label: 'Sign In', to: '/sign-in' },
       ],

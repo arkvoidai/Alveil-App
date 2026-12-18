@@ -1,22 +1,35 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Circle,
   Download,
   Eraser,
+  FileCheck2,
   FileSpreadsheet,
+  FolderOpen,
   FolderUp,
   GitCompare,
+  HardDrive,
   History,
   Lock,
+  Merge,
+  Play,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
-  Table2,
   Undo2,
+  Workflow,
 } from 'lucide-react';
 import { PLANS } from '../../config/plans';
 import { buildDailyActivitySeries } from '../../core/engine/RunLogSummary';
+import { countOpenIssuesBySeverity } from '../../core/issues/issueBuilders';
+import { computeDatasetQualityScorecard } from '../../core/quality/scorecard';
+import { WORKFLOW_TEMPLATES } from '../../core/workflows/templates';
+import { useAccountStore } from '../../store/accountStore';
 import {
   getPlatformExecutor,
   useWorkbenchStore,
@@ -36,16 +49,35 @@ export function HomeDashboardView() {
   const profilesByKey = useWorkbenchStore((s) => s.profilesByKey);
   const cleaningByDatasetId = useWorkbenchStore((s) => s.cleaningByDatasetId);
   const savedRecipes = useWorkbenchStore((s) => s.savedRecipes);
+  const savedWorkflows = useWorkbenchStore((s) => s.savedWorkflows);
+  const savedProjects = useWorkbenchStore((s) => s.savedProjects);
+  const lastWorkflowRunInfo = useWorkbenchStore((s) => s.lastWorkflowRunInfo);
   const compareRuns = useWorkbenchStore((s) => s.compareRuns);
   const activeCompareRunId = useWorkbenchStore((s) => s.activeCompareRunId);
+  const activeDatasetId = useWorkbenchStore((s) => s.activeDatasetId);
+  const validationReportsByDatasetId = useWorkbenchStore((s) => s.validationReportsByDatasetId);
+  const qualityWeights = useWorkbenchStore((s) => s.qualityWeights);
+  const qualitySnapshotsByDatasetKey = useWorkbenchStore((s) => s.qualitySnapshotsByDatasetKey);
+  const issues = useWorkbenchStore((s) => s.issues);
+  const resolveDatasetVersionForDataset = useWorkbenchStore((s) => s.resolveDatasetVersionForDataset);
   const runLog = useWorkbenchStore((s) => s.runLog);
   const ledgerTick = useWorkbenchStore((s) => s.ledgerTick);
 
   const setActiveNav = useWorkbenchStore((s) => s.setActiveNav);
   const setActiveDatasetId = useWorkbenchStore((s) => s.setActiveDatasetId);
+  const setSelectedWorkflowId = useWorkbenchStore((s) => s.setSelectedWorkflowId);
+  const setPendingTemplateId = useWorkbenchStore((s) => s.setPendingTemplateId);
+  const openWorkflowTemplate = useWorkbenchStore((s) => s.openWorkflowTemplate);
+  const refreshSavedProjects = useWorkbenchStore((s) => s.refreshSavedProjects);
+  const openSavedProject = useWorkbenchStore((s) => s.openSavedProject);
   const loadSampleData = useWorkbenchStore((s) => s.loadSampleData);
   const clearLocalActivityLog = useWorkbenchStore((s) => s.clearLocalActivityLog);
   const undoCleaning = useWorkbenchStore((s) => s.undoCleaning);
+  const activePlanId = useAccountStore((s) => s.entitlement.plan);
+
+  useEffect(() => {
+    void refreshSavedProjects();
+  }, [refreshSavedProjects]);
 
   const loadedDatasets = useMemo(
     () =>
@@ -107,6 +139,42 @@ export function HomeDashboardView() {
     () => buildDailyActivitySeries(runLog, 14),
     [runLog],
   );
+
+  const openIssuesSummary = useMemo(() => countOpenIssuesBySeverity(issues), [issues]);
+
+  const homeQualityTile = useMemo(() => {
+    const targetDs =
+      (activeDatasetId ? datasets[activeDatasetId] : undefined) ?? loadedDatasets[0];
+    if (!targetDs) return null;
+    const dsVer = resolveDatasetVersionForDataset(targetDs.meta.id);
+    if (!dsVer) return null;
+    const valRep = validationReportsByDatasetId[targetDs.meta.id] ?? null;
+    const scorecard = computeDatasetQualityScorecard({
+      dataset: dsVer,
+      weights: qualityWeights,
+      validationReport: valRep,
+    });
+    const dsKey = targetDs.meta.sourceFilename.toLowerCase();
+    const snaps = qualitySnapshotsByDatasetKey[dsKey] ?? [];
+    const prevSnap = snaps.length >= 2 ? snaps[snaps.length - 2] : null;
+    const delta = prevSnap
+      ? Number((scorecard.overallScore - prevSnap.overallScore).toFixed(1))
+      : null;
+    return {
+      datasetName: targetDs.meta.sourceFilename,
+      score: scorecard.overallScore,
+      delta,
+      hasValidationRun: Boolean(valRep),
+    };
+  }, [
+    activeDatasetId,
+    datasets,
+    loadedDatasets,
+    qualitySnapshotsByDatasetKey,
+    qualityWeights,
+    resolveDatasetVersionForDataset,
+    validationReportsByDatasetId,
+  ]);
 
   const handleLoadSample = () => {
     loadSampleData();
@@ -263,6 +331,103 @@ export function HomeDashboardView() {
           <p className="mt-2 text-[13px] text-[var(--ink-2)]">
             SHA-256 hash chain
           </p>
+        </Card>
+      </div>
+
+      {/* Trustworthy Results Row: Data Quality Tile (with trend) + Open Issues Tile (by severity) */}
+      <div className="grid auto-rows-auto gap-4 md:grid-cols-2">
+        <Card radius="lg" surface="subtle" padding="lg" className="flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-label-subtle">Data quality</p>
+              <h2 className="mt-1 font-display text-[20px] font-medium tracking-tight text-[var(--ink)]">
+                {homeQualityTile ? homeQualityTile.datasetName : 'Scorecard ready'}
+              </h2>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              shape="pill"
+              leadingIcon={<ShieldCheck className="h-3.5 w-3.5" />}
+              onClick={() => setActiveNav('validate')}
+            >
+              Open Check
+            </Button>
+          </div>
+
+          {homeQualityTile ? (
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <div className="flex items-baseline gap-2.5">
+                <span className="font-display text-[36px] font-semibold leading-none tracking-tight text-[var(--ink)] tabular-nums">
+                  {homeQualityTile.score.toFixed(1)}%
+                </span>
+                {homeQualityTile.delta !== null && (
+                  <span
+                    className={[
+                      'font-mono text-[13px] tabular-nums',
+                      homeQualityTile.delta >= 0
+                        ? 'text-[var(--lime)]'
+                        : 'text-[var(--cat-differs-on-dark)]',
+                    ].join(' ')}
+                  >
+                    {homeQualityTile.delta >= 0 ? `+${homeQualityTile.delta}` : homeQualityTile.delta} vs prior snapshot
+                  </span>
+                )}
+              </div>
+              <span className="text-[12px] text-[var(--ink-2)]">
+                {homeQualityTile.hasValidationRun
+                  ? 'Weighted completeness, uniqueness, rule validity & consistency'
+                  : 'Baseline profile · Run Check rules to measure custom validity'}
+              </span>
+            </div>
+          ) : (
+            <p className="text-[13px] text-[var(--ink-2)]">
+              Add files or load sample data to inspect column completeness, uniqueness, format packs, and snapshot drift.
+            </p>
+          )}
+        </Card>
+
+        <Card radius="lg" surface="subtle" padding="lg" className="flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-label-subtle">Open issues by severity</p>
+              <h2 className="mt-1 font-display text-[20px] font-medium tracking-tight text-[var(--ink)]">
+                {openIssuesSummary.totalOpen === 0
+                  ? 'No open exceptions'
+                  : `${openIssuesSummary.totalOpen} open or flagged`}
+              </h2>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              shape="pill"
+              leadingIcon={<AlertCircle className="h-3.5 w-3.5" />}
+              onClick={() => setActiveNav('issues')}
+            >
+              Open Issues
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 text-[13px] tabular-nums">
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+              <p className="text-[11px] text-[var(--ink-3)]">Errors</p>
+              <p className="mt-1 font-display text-[22px] font-semibold text-[var(--cat-differs-on-dark)]">
+                {openIssuesSummary.error}
+              </p>
+            </div>
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+              <p className="text-[11px] text-[var(--ink-3)]">Warnings</p>
+              <p className="mt-1 font-display text-[22px] font-semibold text-[var(--cat-only-a-on-dark)]">
+                {openIssuesSummary.warning}
+              </p>
+            </div>
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+              <p className="text-[11px] text-[var(--ink-3)]">Info</p>
+              <p className="mt-1 font-display text-[22px] font-semibold text-[var(--ink)]">
+                {openIssuesSummary.info}
+              </p>
+            </div>
+          </div>
         </Card>
       </div>
 
@@ -434,24 +599,37 @@ export function HomeDashboardView() {
 
         {/* Version History / Ledger Snapshot Card */}
         <Card radius="lg" surface="subtle" padding="lg" className="lg:col-span-5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-label-subtle">Immutable ledger</p>
               <h2 className="mt-1 font-display text-[20px] font-medium tracking-tight text-[var(--ink)]">
                 Version history
               </h2>
             </div>
-            {activeCleanDataset && (
-              <Button
-                variant="secondary"
-                size="sm"
-                shape="pill"
-                leadingIcon={<Undo2 className="h-3.5 w-3.5" />}
-                onClick={() => void undoCleaning(activeCleanDataset.meta.id)}
-              >
-                Undo clean
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {ledgerEntries.length > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  shape="pill"
+                  leadingIcon={<Workflow className="h-3.5 w-3.5" />}
+                  onClick={() => setActiveNav('workflows')}
+                >
+                  Workflows
+                </Button>
+              )}
+              {activeCleanDataset && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  shape="pill"
+                  leadingIcon={<Undo2 className="h-3.5 w-3.5" />}
+                  onClick={() => void undoCleaning(activeCleanDataset.meta.id)}
+                >
+                  Undo clean
+                </Button>
+              )}
+            </div>
           </div>
 
           {ledgerEntries.length === 0 ? (
@@ -551,17 +729,180 @@ export function HomeDashboardView() {
         </div>
       )}
 
-      {/* Bottom Row: Plan Allowance Meter + Single Subtle Lime Pro Callout + 4 Quick Actions */}
+      {/* Saved Workflows & Recent Local Projects Row */}
+      <div className="grid auto-rows-auto gap-4 lg:grid-cols-12">
+        <Card radius="lg" surface="subtle" padding="lg" className="lg:col-span-7 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-label-subtle">Automation</p>
+              <h2 className="mt-1 font-display text-[20px] font-medium tracking-tight text-[var(--ink)]">
+                Saved workflows
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                shape="pill"
+                leadingIcon={<Sparkles className="h-3.5 w-3.5" />}
+                onClick={() => openWorkflowTemplate(WORKFLOW_TEMPLATES[0]!.workflow.id, { loadSample: true })}
+              >
+                Run a template
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                trailingIcon={<ArrowRight className="h-3.5 w-3.5" />}
+                onClick={() => setActiveNav('workflows')}
+              >
+                Open Workflows
+              </Button>
+            </div>
+          </div>
+
+          {savedWorkflows.length === 0 ? (
+            <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--line)] bg-[var(--surface)] p-5 text-[13px] text-[var(--ink-2)]">
+              <p className="font-medium text-[var(--ink)]">No saved workflows yet</p>
+              <p className="mt-1">
+                Start from any of the 4 built-in templates or extract your active Ledger steps into a one-click recurring job.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {savedWorkflows.slice(0, 4).map((wf) => {
+                const driftForWf =
+                  lastWorkflowRunInfo?.workflowId === wf.id
+                    ? lastWorkflowRunInfo.driftReport
+                    : null;
+                return (
+                  <div
+                    key={wf.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-[14px] font-medium text-[var(--ink)]">
+                          {wf.name}
+                        </span>
+                        {driftForWf?.hasDrift && (
+                          <Badge tone="differs" showIcon={false}>
+                            <AlertTriangle className="mr-1 h-3 w-3" />
+                            Drift alert
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-[var(--ink-3)] tabular-nums">
+                        {wf.steps.length} steps ·{' '}
+                        {wf.lastRun
+                          ? `Last run ${new Date(wf.lastRun.timestamp).toLocaleDateString()}`
+                          : 'Not run yet'}
+                      </p>
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      shape="pill"
+                      leadingIcon={<Play className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        setSelectedWorkflowId(wf.id);
+                        setPendingTemplateId(wf.id);
+                        setActiveNav('workflows');
+                      }}
+                    >
+                      Run
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        <Card radius="lg" surface="subtle" padding="lg" className="lg:col-span-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-label-subtle">Local encrypted storage</p>
+              <h2 className="mt-1 font-display text-[20px] font-medium tracking-tight text-[var(--ink)]">
+                Recent projects
+              </h2>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              trailingIcon={<ArrowRight className="h-3.5 w-3.5" />}
+              onClick={() => setActiveNav('projects')}
+            >
+              Manage
+            </Button>
+          </div>
+
+          {savedProjects.length === 0 ? (
+            <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--line)] bg-[var(--surface)] p-5 text-[13px] text-[var(--ink-2)]">
+              <div className="flex items-center gap-2 font-medium text-[var(--ink)]">
+                <HardDrive className="h-4 w-4 text-[var(--ink-3)]" />
+                Autosave is OFF
+              </div>
+              <p className="mt-1">
+                Explicitly save a workspace to IndexedDB (optionally AES-256 encrypted) or export a .alveil archive anytime.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {savedProjects.slice(0, 4).map((proj) => (
+                <div
+                  key={proj.id}
+                  className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      {proj.encrypted && (
+                        <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--lime)]" />
+                      )}
+                      <span className="truncate text-[14px] font-medium text-[var(--ink)]">
+                        {proj.name}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-[var(--ink-3)] tabular-nums">
+                      {proj.datasetCount} tables · {new Date(proj.updatedAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    shape="pill"
+                    leadingIcon={<FolderOpen className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      if (proj.encrypted) {
+                        setActiveNav('projects');
+                      } else {
+                        void openSavedProject(proj.id).then(() => {
+                          toast('Project loaded', { tone: 'success' });
+                        });
+                      }
+                    }}
+                  >
+                    Open
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Bottom Row: Plan Allowance Meter + Single Subtle Lime Pro Callout + Quick Actions */}
       <div className="grid auto-rows-auto gap-4 lg:grid-cols-12">
         <Card radius="lg" surface="subtle" padding="lg" className="lg:col-span-8 space-y-5">
           <SegmentedCapsuleMeter
-            currentPlanId="free"
+            currentPlanId={activePlanId}
             activeRows={totalRows}
             activeFiles={loadedDatasets.length}
             savedRecipesCount={savedRecipes.length}
+            savedWorkflowsCount={savedWorkflows.length}
+            savedProjectsCount={savedProjects.length}
           />
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 pt-2 border-t border-[var(--line)]">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 pt-2 border-t border-[var(--line)]">
             <button
               type="button"
               onClick={() => setActiveNav('import')}
@@ -572,11 +913,19 @@ export function HomeDashboardView() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveNav('explorer')}
+              onClick={() => setActiveNav('combine')}
               className="flex min-h-[48px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left text-[13px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)] cursor-pointer"
             >
-              <Table2 className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
-              <span className="truncate">Explorer</span>
+              <Merge className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
+              <span className="truncate">Combine tables</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveNav('transform')}
+              className="flex min-h-[48px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left text-[13px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)] cursor-pointer"
+            >
+              <SlidersHorizontal className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
+              <span className="truncate">Transform</span>
             </button>
             <button
               type="button"
@@ -593,6 +942,14 @@ export function HomeDashboardView() {
             >
               <GitCompare className="h-4 w-4 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
               <span className="truncate">Compare files</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveNav('reports')}
+              className="flex min-h-[48px] items-center gap-2 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-left text-[13px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)] cursor-pointer"
+            >
+              <FileCheck2 className="h-4 w-4 shrink-0 text-[var(--lime)]" aria-hidden="true" />
+              <span className="truncate">Report centre</span>
             </button>
           </div>
         </Card>
@@ -622,18 +979,18 @@ export function HomeDashboardView() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
             <Link
-              to="/#pricing"
+              to="/pricing"
               className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--lime)] px-4 text-[13px] font-semibold text-[var(--lime-ink)] hover:brightness-95"
             >
-              <span>View plans</span>
+              <span>{activePlanId === 'free' ? 'View plans' : 'Manage plan'}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <button
               type="button"
-              onClick={() => setActiveNav('merge')}
+              onClick={() => setActiveNav(activePlanId === 'free' ? 'reports' : 'billing')}
               className="text-[12px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
             >
-              Connectors in build
+              {activePlanId === 'free' ? 'Audit packs & verification' : 'Open Billing'}
             </button>
           </div>
         </Card>

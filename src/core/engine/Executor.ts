@@ -8,6 +8,7 @@ import {
   DEFAULT_MEMORY_CEILING_BYTES,
   type Artifact,
   type CoreAbortSignal,
+  type CoreEntitlementLimits,
   type ExecProgressEvent,
   type OperationOutputs,
 } from './Operation';
@@ -35,6 +36,7 @@ export interface ExecutorRunnerBackend {
     signal?: CoreAbortSignal;
     idGen: IdGenerator;
     memoryCeilingBytes: number;
+    entitlements?: CoreEntitlementLimits;
     onProgress?: (event: ExecProgressEvent) => void;
   }): Promise<OperationOutputs>;
 }
@@ -54,6 +56,7 @@ export class DirectExecutorBackend implements ExecutorRunnerBackend {
     signal?: CoreAbortSignal;
     idGen: IdGenerator;
     memoryCeilingBytes: number;
+    entitlements?: CoreEntitlementLimits;
     onProgress?: (event: ExecProgressEvent) => void;
   }): Promise<OperationOutputs> {
     const ctx = createExecContext({
@@ -61,6 +64,7 @@ export class DirectExecutorBackend implements ExecutorRunnerBackend {
       idGen: params.idGen,
       signal: params.signal,
       memoryCeilingBytes: params.memoryCeilingBytes,
+      entitlements: params.entitlements,
       onProgress: params.onProgress,
     });
     return this.registry.execute(params.operationId, params.inputs, params.config, ctx);
@@ -77,6 +81,7 @@ export class CoreExecutor {
   private readonly memoryCeilingBytes: number;
   private readonly backend: ExecutorRunnerBackend;
   private readonly inFlightControllers = new Map<string, CoreAbortController>();
+  private entitlements: CoreEntitlementLimits | undefined;
 
   constructor(options: {
     registry: OperationRegistry;
@@ -84,6 +89,7 @@ export class CoreExecutor {
     ledger?: Ledger;
     idGen?: IdGenerator;
     memoryCeilingBytes?: number;
+    entitlements?: CoreEntitlementLimits;
     backend?: ExecutorRunnerBackend;
   }) {
     this.registry = options.registry;
@@ -92,13 +98,23 @@ export class CoreExecutor {
     this.idGen = options.idGen ?? defaultIdGenerator;
     this.memoryCeilingBytes =
       options.memoryCeilingBytes ?? DEFAULT_MEMORY_CEILING_BYTES;
+    this.entitlements = options.entitlements;
     this.backend = options.backend ?? new DirectExecutorBackend(this.registry);
+  }
+
+  public setEntitlements(entitlements?: CoreEntitlementLimits): void {
+    this.entitlements = entitlements;
+  }
+
+  public getEntitlements(): CoreEntitlementLimits | undefined {
+    return this.entitlements;
   }
 
   public async run(
     cmd: RunCommand,
     options?: {
       signal?: CoreAbortSignal;
+      entitlements?: CoreEntitlementLimits;
       onProgress?: (event: ExecProgressEvent) => void;
     },
   ): Promise<RunCommitResult> {
@@ -107,6 +123,7 @@ export class CoreExecutor {
 
     // Resolve all input DatasetVersions before invoking backend
     const resolvedInputs: Record<string, DatasetVersion> = {};
+    let totalInputRows = 0;
     for (const [slot, versionId] of Object.entries(cmd.inputs)) {
       const ver = this.versions.get(versionId);
       if (!ver) {
@@ -119,6 +136,22 @@ export class CoreExecutor {
         });
       }
       resolvedInputs[slot] = ver;
+      totalInputRows += ver.rowCount;
+    }
+
+    const activeEntitlements = options?.entitlements ?? this.entitlements;
+    if (activeEntitlements) {
+      const checkCtx = createExecContext({
+        runId: 'precheck',
+        idGen: this.idGen,
+        memoryCeilingBytes: this.memoryCeilingBytes,
+        entitlements: activeEntitlements,
+      });
+      checkCtx.assertEntitlements({
+        operationId: op.id,
+        totalInputRows,
+        inputFileCount: Object.keys(resolvedInputs).length,
+      });
     }
 
     const runId = this.idGen.next('run');
@@ -151,6 +184,7 @@ export class CoreExecutor {
         signal: internalController.signal,
         idGen: this.idGen,
         memoryCeilingBytes: this.memoryCeilingBytes,
+        entitlements: activeEntitlements,
         onProgress: options?.onProgress,
       });
 

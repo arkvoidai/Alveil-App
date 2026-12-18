@@ -98,6 +98,7 @@ export function ToastViewport() {
 
   return (
     <div
+      role="region"
       aria-live="polite"
       aria-label="Notifications"
       className="pointer-events-none fixed inset-x-0 bottom-5 z-[var(--z-toast)] flex flex-col items-center gap-2 px-4 pb-[env(safe-area-inset-bottom)]"

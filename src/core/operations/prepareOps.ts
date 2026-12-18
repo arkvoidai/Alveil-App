@@ -289,6 +289,15 @@ function makePrepareOperation(spec: PrepareSpec<any>): OperationDefinition<any> 
     title: spec.title,
     description: spec.description,
     configSchema: spec.configSchema,
+    explain(config, summary) {
+      const cols = Array.isArray((config as { targetColumnIds?: string[] })?.targetColumnIds)
+        ? (config as { targetColumnIds: string[] }).targetColumnIds
+        : [];
+      if (summary) return summary;
+      return cols.length > 0
+        ? `${spec.title} on ${cols.join(', ')}.`
+        : `${spec.title}.`;
+    },
     execute(inputs, config, ctx) {
       ctx.assertNotAborted();
       const parent = inputs['dataset'];

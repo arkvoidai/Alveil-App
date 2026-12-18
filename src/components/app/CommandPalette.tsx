@@ -2,14 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertCircle,
   ArrowRight,
   Database,
   Eraser,
+  FileCheck2,
   FileSpreadsheet,
   FolderOpen,
   GitCompare,
+  HardDrive,
   HelpCircle,
   Layers,
+  Merge,
+  MessageSquare,
   Search,
   Settings,
   ShieldCheck,
@@ -17,8 +22,13 @@ import {
   Sparkles,
   Table2,
   Trash2,
+  UserCheck,
+  Users,
+  Wallet,
+  Workflow,
 } from 'lucide-react';
 import { EASE_OUT, usePrefersReducedMotion } from '../../design/motion';
+import { useAccountStore } from '../../store/accountStore';
 import { useWorkbenchStore, type WorkbenchNavId } from '../../store/workbenchStore';
 import { Kbd, toast } from '../ui';
 
@@ -148,20 +158,60 @@ export function CommandPalette({ onRequestClearWorkspace }: CommandPaletteProps)
         run: go('reconcile'),
       },
       {
-        id: 'nav-merge',
-        label: 'Combine tables (In build)',
+        id: 'nav-combine',
+        label: 'Go to Combine tables',
         category: 'Navigation',
-        keywords: 'merge join combine tables',
-        icon: FileSpreadsheet,
-        run: go('merge'),
+        keywords: 'merge join append combine tables conflict',
+        icon: Merge,
+        run: go('combine'),
+      },
+      {
+        id: 'nav-transform',
+        label: 'Go to Transform table',
+        category: 'Navigation',
+        keywords: 'filter sort aggregate summarize lookup compute formula',
+        icon: SlidersHorizontal,
+        run: go('transform'),
+      },
+      {
+        id: 'nav-workflows',
+        label: 'Go to Workflows & templates',
+        category: 'Navigation',
+        keywords: 'workflow automation template dag schedule drift',
+        icon: Workflow,
+        run: go('workflows'),
+      },
+      {
+        id: 'nav-projects',
+        label: 'Go to Local Projects',
+        category: 'Navigation',
+        keywords: 'save project encrypted alveil archive indexeddb',
+        icon: HardDrive,
+        run: go('projects'),
       },
       {
         id: 'nav-validate',
-        label: 'Check rules (In build)',
+        label: 'Go to Check rules & quality scorecard',
         category: 'Navigation',
-        keywords: 'validate schema checks assertions',
+        keywords: 'validate check rules format pack scorecard drift',
         icon: ShieldCheck,
         run: go('validate'),
+      },
+      {
+        id: 'nav-issues',
+        label: 'Go to Issues inbox',
+        category: 'Navigation',
+        keywords: 'issues inbox review triage exceptions fix preview',
+        icon: AlertCircle,
+        run: go('issues'),
+      },
+      {
+        id: 'nav-reports',
+        label: 'Go to Report centre & audit packs',
+        category: 'Navigation',
+        keywords: 'reports pdf excel xlsx audit pack zip verify hash',
+        icon: FileCheck2,
+        run: go('reports'),
       },
       {
         id: 'nav-results',
@@ -188,6 +238,30 @@ export function CommandPalette({ onRequestClearWorkspace }: CommandPaletteProps)
         run: go('recipes'),
       },
       {
+        id: 'nav-team',
+        label: 'Go to Team & Shared Library',
+        category: 'Navigation',
+        keywords: 'team members invites shared workflows roles audit log',
+        icon: Users,
+        run: go('team'),
+      },
+      {
+        id: 'nav-account',
+        label: 'Go to Account & privacy',
+        category: 'Navigation',
+        keywords: 'account profile export delete sign out usage meter',
+        icon: UserCheck,
+        run: go('account'),
+      },
+      {
+        id: 'nav-billing',
+        label: 'Go to Plan & billing',
+        category: 'Navigation',
+        keywords: 'billing upgrade pro team trial invoice paddle portal',
+        icon: Wallet,
+        run: go('billing'),
+      },
+      {
         id: 'nav-settings',
         label: 'Go to Settings',
         category: 'Navigation',
@@ -206,6 +280,17 @@ export function CommandPalette({ onRequestClearWorkspace }: CommandPaletteProps)
     ];
 
     const workspaceActions: CommandAction[] = [
+      {
+        id: 'act-feedback',
+        label: 'Send in-app feedback',
+        category: 'Workspace',
+        keywords: 'feedback bug issue report suggestion',
+        icon: MessageSquare,
+        run: () => {
+          setOpen(false);
+          useAccountStore.getState().setFeedbackOpen(true);
+        },
+      },
       {
         id: 'act-sample',
         label: 'Load sample data (Invoices & Bank export)',

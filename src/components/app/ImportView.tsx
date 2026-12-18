@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import { SPRING_SOFT, usePrefersReducedMotion } from '../../design/motion';
 import { AlveilImportError } from '../../engine/import/types';
-import { useWorkbenchStore } from '../../store/workbenchStore';
+import {
+  registerPendingRawFileBytes,
+  releasePendingRawFileBytes,
+  useWorkbenchStore,
+} from '../../store/workbenchStore';
 import { workerManager } from '../../workers/workerManager';
 import { Badge, Button, Card, ProgressBar, toast } from '../ui';
 
@@ -37,12 +41,15 @@ export async function runInspectQueuedFile(
 
   try {
     const buffer = await file.arrayBuffer();
+    const rawBytes = new Uint8Array(buffer);
+    registerPendingRawFileBytes(fileId, rawBytes);
+    const workerBuffer = rawBytes.slice().buffer;
     const inspection = await workerManager.inspectFile(
       {
         requestId,
         fileId,
         filename: file.name,
-        buffer,
+        buffer: workerBuffer,
         lastModifiedAt: file.lastModified,
       },
       (progress) => {
@@ -65,6 +72,7 @@ export async function runInspectQueuedFile(
       importedVia: via,
     });
   } catch (err) {
+    releasePendingRawFileBytes(fileId);
     useWorkbenchStore.getState().removeImportJob(requestId);
     if (err instanceof AlveilImportError) {
       if (err.payload.code !== 'CANCELLED') {
@@ -312,6 +320,7 @@ export function ImportView() {
                   variant="secondary"
                   size="sm"
                   onClick={() => {
+                    releasePendingRawFileBytes(job.fileId);
                     workerManager.cancelImport(job.requestId, job.filename);
                     removeImportJob(job.requestId);
                     toast('Import cancelled', {

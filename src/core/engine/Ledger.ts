@@ -87,6 +87,7 @@ export interface SerializedLedger {
   readonly version: 1;
   readonly headRunId: string | null;
   readonly entries: readonly OperationRun[];
+  readonly configsByRunId?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -97,6 +98,7 @@ export interface SerializedLedger {
 export class Ledger {
   private readonly entries: OperationRun[] = [];
   private readonly byId = new Map<string, OperationRun>();
+  private readonly configsByRunId = new Map<string, unknown>();
   private readonly forwardRedoByRunId = new Map<string, string>();
   private headRunId: string | null = null;
 
@@ -142,6 +144,7 @@ export class Ledger {
 
     this.entries.push(run);
     this.byId.set(run.id, run);
+    this.configsByRunId.set(run.id, input.config ?? {});
     if (parentRunId !== null) {
       this.forwardRedoByRunId.set(parentRunId, run.id);
     } else {
@@ -159,8 +162,16 @@ export class Ledger {
     return this.headRunId;
   }
 
+  public getChainHead(): string {
+    return this.getHead()?.hash ?? GENESIS_PREV_HASH;
+  }
+
   public getRun(runId: string): OperationRun | undefined {
     return this.byId.get(runId);
+  }
+
+  public getRunConfig(runId: string): unknown {
+    return this.configsByRunId.get(runId);
   }
 
   public getTimeline(): readonly OperationRun[] {
@@ -289,10 +300,15 @@ export class Ledger {
   }
 
   public exportJson(): SerializedLedger {
+    const configsByRunId: Record<string, unknown> = {};
+    for (const [k, v] of this.configsByRunId.entries()) {
+      configsByRunId[k] = v;
+    }
     return {
       version: 1,
       headRunId: this.headRunId,
       entries: this.entries.map((e) => ({ ...e })),
+      configsByRunId,
     };
   }
 
@@ -301,6 +317,9 @@ export class Ledger {
     for (const entry of snapshot.entries) {
       ledger.entries.push(entry);
       ledger.byId.set(entry.id, entry);
+      if (snapshot.configsByRunId && snapshot.configsByRunId[entry.id] !== undefined) {
+        ledger.configsByRunId.set(entry.id, snapshot.configsByRunId[entry.id]);
+      }
       const key = entry.parentRunId ?? '__ROOT__';
       ledger.forwardRedoByRunId.set(key, entry.id);
     }

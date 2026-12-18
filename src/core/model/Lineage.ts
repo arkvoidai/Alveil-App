@@ -29,6 +29,12 @@ export type VersionLineage =
       /** 0xFFFFFFFF sentinel indicates no source row on that side (e.g. ONLY_IN_B / ONLY_IN_A). */
       readonly leftRowIndices: Uint32Array;
       readonly rightRowIndices: Uint32Array;
+    }
+  | {
+      readonly kind: 'composite';
+      readonly parentVersionIds: readonly string[];
+      /** For each output row i: packed flat array or per-row pairs `[parentRefIdx, parentRowIndex]`. */
+      readonly contributorsByRow: ReadonlyArray<ReadonlyArray<readonly [number, number]>>;
     };
 
 export const NO_ROW_SENTINEL = 0xffffffff;
@@ -87,6 +93,37 @@ export function createSingleParentMappedLineage(
   };
 }
 
+export function createMultiParentMappedLineage(
+  parentVersionIds: readonly string[],
+  entries: ReadonlyArray<{ parentRefIndex: number; parentRowIndex: number }>,
+): VersionLineage {
+  const len = entries.length;
+  const parentRefIndices = new Uint16Array(len);
+  const parentRowIndices = new Uint32Array(len);
+  for (let i = 0; i < len; i += 1) {
+    const e = entries[i]!;
+    parentRefIndices[i] = e.parentRefIndex;
+    parentRowIndices[i] = e.parentRowIndex;
+  }
+  return {
+    kind: 'mapped',
+    parentVersionIds: [...parentVersionIds],
+    parentRefIndices,
+    parentRowIndices,
+  };
+}
+
+export function createCompositeLineage(
+  parentVersionIds: readonly string[],
+  contributorsByRow: ReadonlyArray<ReadonlyArray<readonly [number, number]>>,
+): VersionLineage {
+  return {
+    kind: 'composite',
+    parentVersionIds: [...parentVersionIds],
+    contributorsByRow,
+  };
+}
+
 export function createReconciledLineage(
   leftVersionId: string,
   rightVersionId: string,
@@ -136,6 +173,20 @@ export function resolveParentStep(
       }
       if (rr !== undefined && rr !== NO_ROW_SENTINEL) {
         out.push({ versionId: lineage.rightVersionId, rowIndex: rr });
+      }
+      return out;
+    }
+    case 'composite': {
+      const pairs = lineage.contributorsByRow[rowIndex];
+      if (!pairs) {
+        return [];
+      }
+      const out: Array<{ versionId: string; rowIndex: number }> = [];
+      for (const [refIdx, rIdx] of pairs) {
+        const vid = lineage.parentVersionIds[refIdx];
+        if (vid !== undefined && rIdx !== NO_ROW_SENTINEL) {
+          out.push({ versionId: vid, rowIndex: rIdx });
+        }
       }
       return out;
     }
@@ -217,5 +268,12 @@ export function estimateLineageBytes(lineage: VersionLineage): number {
         lineage.leftRowIndices.byteLength +
         lineage.rightRowIndices.byteLength
       );
+    case 'composite': {
+      let count = 0;
+      for (const arr of lineage.contributorsByRow) {
+        count += arr.length;
+      }
+      return 64 + lineage.contributorsByRow.length * 16 + count * 16;
+    }
   }
 }

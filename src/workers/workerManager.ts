@@ -22,6 +22,8 @@ import type {
   ReconciliationRun,
   ReviewAnnotation,
 } from '../engine/reconciliation/types';
+import type { AuditPackVerificationReport } from '../core/audit/auditPack';
+import type { ReportWorkerRequest, ReportWorkerResponse } from './reportWorker';
 import type {
   CleaningWorkerRequest,
   CleaningWorkerResponse,
@@ -69,11 +71,13 @@ class WorkerManager {
   private cleaningWorker: Worker | null = null;
   private reconcileWorker: Worker | null = null;
   private exportWorker: Worker | null = null;
+  private reportWorker: Worker | null = null;
   private importJobs = new Map<string, PendingImportJob>();
   private profileJobs = new Map<string, PendingProfileJob>();
   private cleaningJobs = new Map<string, PendingCleaningJob>();
   private reconcileJobs = new Map<string, PendingReconcileJob>();
   private exportJobs = new Map<string, PendingReconcileJob>();
+  private reportJobs = new Map<string, PendingReconcileJob>();
   private activePreviewRequestId: string | null = null;
 
   private createImportWorker(): Worker {
@@ -639,6 +643,134 @@ class WorkerManager {
     if (this.exportWorker) {
       this.exportWorker.terminate();
       this.exportWorker = null;
+    }
+  }
+
+  private createReportWorker(): Worker {
+    const worker = new Worker(new URL('./reportWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+
+    worker.onmessage = (event: MessageEvent<ReportWorkerResponse>) => {
+      const msg = event.data;
+      const pending = this.reportJobs.get(msg.requestId);
+      if (!pending) return;
+
+      if (msg.type === 'progress') {
+        pending.onProgress?.({
+          stage: 'report',
+          percent: msg.percent,
+          detail: msg.detail,
+        });
+        return;
+      }
+
+      this.reportJobs.delete(msg.requestId);
+      if (msg.type === 'error') {
+        pending.reject(new Error(msg.message));
+        return;
+      }
+      if (msg.type === 'binary-complete') {
+        pending.resolve({
+          filename: msg.filename,
+          mimeType: msg.mimeType,
+          bytes: msg.bytes,
+        } as never);
+        return;
+      }
+      if (msg.type === 'verify-complete') {
+        pending.resolve(msg.report as never);
+      }
+    };
+
+    worker.onerror = (err) => {
+      const error = new Error(err.message || 'Report worker failed.');
+      for (const [, job] of this.reportJobs) {
+        job.reject(error);
+      }
+      this.reportJobs.clear();
+      if (this.reportWorker) {
+        this.reportWorker.terminate();
+        this.reportWorker = null;
+      }
+    };
+
+    this.reportWorker = worker;
+    return worker;
+  }
+
+  public runReportXlsxExport(
+    params: Omit<Extract<ReportWorkerRequest, { type: 'export-xlsx' }>, 'type' | 'requestId'>,
+    onProgress?: ReconcileProgressCallback,
+  ): Promise<{ filename: string; mimeType: string; bytes: Uint8Array }> {
+    const worker = this.reportWorker ?? this.createReportWorker();
+    const requestId = this.nextRequestId('rep-xlsx');
+    return new Promise((resolve, reject) => {
+      this.reportJobs.set(requestId, {
+        resolve: resolve as (v: never) => void,
+        reject,
+        onProgress,
+      });
+      worker.postMessage({ type: 'export-xlsx', requestId, ...params } satisfies ReportWorkerRequest);
+    });
+  }
+
+  public runReportPdfExport(
+    params: Omit<Extract<ReportWorkerRequest, { type: 'export-pdf' }>, 'type' | 'requestId'>,
+    onProgress?: ReconcileProgressCallback,
+  ): Promise<{ filename: string; mimeType: string; bytes: Uint8Array }> {
+    const worker = this.reportWorker ?? this.createReportWorker();
+    const requestId = this.nextRequestId('rep-pdf');
+    return new Promise((resolve, reject) => {
+      this.reportJobs.set(requestId, {
+        resolve: resolve as (v: never) => void,
+        reject,
+        onProgress,
+      });
+      worker.postMessage({ type: 'export-pdf', requestId, ...params } satisfies ReportWorkerRequest);
+    });
+  }
+
+  public runAuditPackExport(
+    params: Omit<Extract<ReportWorkerRequest, { type: 'export-audit-pack' }>, 'type' | 'requestId'>,
+    onProgress?: ReconcileProgressCallback,
+  ): Promise<{ filename: string; mimeType: string; bytes: Uint8Array }> {
+    const worker = this.reportWorker ?? this.createReportWorker();
+    const requestId = this.nextRequestId('rep-pack');
+    return new Promise((resolve, reject) => {
+      this.reportJobs.set(requestId, {
+        resolve: resolve as (v: never) => void,
+        reject,
+        onProgress,
+      });
+      worker.postMessage({ type: 'export-audit-pack', requestId, ...params } satisfies ReportWorkerRequest);
+    });
+  }
+
+  public runAuditPackVerify(
+    params: Omit<Extract<ReportWorkerRequest, { type: 'verify-audit-pack' }>, 'type' | 'requestId'>,
+    onProgress?: ReconcileProgressCallback,
+  ): Promise<AuditPackVerificationReport> {
+    const worker = this.reportWorker ?? this.createReportWorker();
+    const requestId = this.nextRequestId('rep-verify');
+    return new Promise((resolve, reject) => {
+      this.reportJobs.set(requestId, {
+        resolve: resolve as (v: never) => void,
+        reject,
+        onProgress,
+      });
+      worker.postMessage({ type: 'verify-audit-pack', requestId, ...params } satisfies ReportWorkerRequest);
+    });
+  }
+
+  public cancelReportWorkerJob(): void {
+    for (const [, job] of this.reportJobs) {
+      job.reject(new Error('Report generation cancelled'));
+    }
+    this.reportJobs.clear();
+    if (this.reportWorker) {
+      this.reportWorker.terminate();
+      this.reportWorker = null;
     }
   }
 }
